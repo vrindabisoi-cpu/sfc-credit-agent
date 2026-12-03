@@ -1,4 +1,5 @@
-"""Property test: making any single input riskier must never LOWER the total score.
+"""Property test: making any single input riskier must never LOWER the total score,
+and never move the decision to a safer one (Refer / decline -> Approve, say).
 
 For each of the 3 sample borrowers, plus one test-only borrower with a SIGNED launch
 agreement and status "proven", every input is pushed in its risky direction
@@ -28,7 +29,18 @@ SIGNED_PROVEN = Borrower(
     uptime_pct=97, insurance_pct=70, launch_status="proven", launch_provider="SpaceX Falcon 9",
     launch_agreement_signed=True, license="granted", spv=True, step_in_rights=True,
 )
-BORROWERS = ALL_SAMPLES + [SIGNED_PROVEN]
+# Test-only, like a cash-rich growth company: negative cash flow (DSCR < 0) but about
+# 60 months of runway, so the decision sits just on the "relies on cash reserves" side of the
+# 24-month line. Lower cash or higher burn must push it to decline, never the other way.
+CASH_RICH_BURNER = Borrower(
+    name="Reserve Rocket Co (fictional, test only)",
+    cash=800, annual_burn=160, cfads=-140, debt_service=19, debt_maturing_24m=0,
+    revenue=600, backlog=1800, top_customer_pct=20, milestone_dependent_pct=25,
+    loan=90, collateral_value=130, useful_life_years=20, tenor_years=6, collateral_location="ground",
+    uptime_pct=97, insurance_pct=100, launch_status="operational", license="granted",
+    spv=True, step_in_rights=True,
+)
+BORROWERS = ALL_SAMPLES + [SIGNED_PROVEN, CASH_RICH_BURNER]
 
 # Numeric inputs where LOWER is riskier, and where HIGHER is riskier.
 LOWER_IS_RISKIER = ["cash", "cfads", "revenue", "backlog", "collateral_value",
@@ -102,3 +114,22 @@ def test_riskier_input_never_lowers_total(borrower, field, risky_value):
     after = score_borrower(replace(borrower, **{field: risky_value}))["total"]
     assert after >= before, "{}: {} -> {} lowered the score {} -> {}".format(
         borrower.name, field, risky_value, before, after)
+
+
+DECISION_RANK = {"Approve": 0, "Approve with conditions": 1, "Refer / decline": 2}
+
+
+@pytest.mark.parametrize("borrower, field, risky_value", list(cases()))
+def test_riskier_input_never_gives_a_safer_decision(borrower, field, risky_value):
+    before = score_borrower(borrower)["decision"]
+    after = score_borrower(replace(borrower, **{field: risky_value}))["decision"]
+    assert DECISION_RANK[after] >= DECISION_RANK[before], "{}: {} -> {} moved decision {} -> {}".format(
+        borrower.name, field, risky_value, before, after)
+
+
+def test_cash_rich_burner_crosses_the_runway_line():
+    """Its base decision relies on cash reserves; enough lost cash must flip it to decline."""
+    assert score_borrower(CASH_RICH_BURNER)["decision"] == "Approve with conditions"
+    tested = {(c.values[1], c.values[2]) for c in cases() if c.values[0] is CASH_RICH_BURNER}
+    assert ("cash", 0) in tested
+    assert score_borrower(replace(CASH_RICH_BURNER, cash=0))["decision"] == "Refer / decline"

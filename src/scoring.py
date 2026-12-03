@@ -83,7 +83,10 @@ CONFIG = {
     "short_runway_months": 12,   # DSCR < 1 AND runway below this -> "Refer / decline"
     "max_ltv_pct": 100,          # LTV above this can't be "Approve"
     "max_maturities_vs_cash": 1, # debt due in 24m / cash above this can't be "Approve"
-    "decline_dscr_below": 0,     # DSCR below this (negative cash flow) -> "Refer / decline"
+    "decline_dscr_below": 0,     # DSCR below this (negative cash flow) -> "Refer / decline" ...
+    "min_runway_for_negative_cfads": 24,  # ... unless runway is at least this many months:
+                                          # then at best "Approve with conditions"
+    "liquidity_covenant_x_debt_service": 2,  # memo condition: keep cash >= this x annual debt service
 
     # Red-flag thresholds (beyond the override rules above).
     "flag_top_customer_pct": 50,  # one customer at or above this % of revenue
@@ -305,6 +308,15 @@ def grade_for(total):
     return "E"
 
 
+def relies_on_cash_reserves(dscr, runway):
+    """Negative cash flow, but enough cash to keep paying for a long time (runway >= 24 months).
+
+    Unknown runway counts as NOT enough: we can't rely on reserves we can't see.
+    """
+    return (dscr is not None and dscr < CONFIG["decline_dscr_below"]
+            and runway is not None and runway >= CONFIG["min_runway_for_negative_cfads"])
+
+
 def decide(total, dscr, runway, ltv, maturities=None):
     """Return (decision, list of overrides applied).
 
@@ -328,9 +340,15 @@ def decide(total, dscr, runway, ltv, maturities=None):
 
     # Hardest rules first.
     # Cash flow is negative even before paying any debt.
-    if negative_dscr and decision != DECLINE:
+    if negative_dscr and not relies_on_cash_reserves(dscr, runway) and decision != DECLINE:
         decision = DECLINE
-        overrides.append("Negative DSCR (cash flow below zero): refer / decline")
+        overrides.append("Negative DSCR (cash flow below zero) and runway under {} months: refer / decline"
+                         .format(CONFIG["min_runway_for_negative_cfads"]))
+    # Negative cash flow but large cash reserves: repayment relies on cash, so never a plain Approve.
+    if relies_on_cash_reserves(dscr, runway) and decision == APPROVE:
+        decision = CONDITIONS
+        overrides.append("Negative DSCR with runway of {} months or more: cannot be a plain Approve"
+                         .format(CONFIG["min_runway_for_negative_cfads"]))
 
     # Can't cover debt AND cash is running out.
     if weak_dscr and short_runway and decision != DECLINE:
@@ -364,6 +382,8 @@ def red_flags(b: Borrower, values, missing):
         flags.append("DSCR {}x: cash flow does not cover debt payments".format(show(dscr, "{:.2f}")))
     if runway is not None and runway < CONFIG["short_runway_months"]:
         flags.append("Runway about {:.0f} months".format(runway))
+    if relies_on_cash_reserves(dscr, runway):
+        flags.append("Negative operating cash flow; repayment relies on cash reserves")
     if ltv is not None and ltv > CONFIG["max_ltv_pct"]:
         flags.append("Loan is larger than the collateral (LTV {}%)".format(show(ltv, "{:.0f}")))
     if (values["maturities_vs_cash"] is not None

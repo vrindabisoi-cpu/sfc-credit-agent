@@ -7,7 +7,7 @@ import pytest
 
 from src.borrower import Borrower
 from src import scoring
-from src.scoring import score_borrower, interpolate, decide, APPROVE, CONDITIONS, DECLINE
+from src.scoring import score_borrower, interpolate, decide, APPROVE, CONDITIONS, DECLINE, CONFIG
 from src.samples import STRONG, WEAK, MIDDLE, ALL_SAMPLES
 
 
@@ -111,11 +111,41 @@ def test_override_low_dscr_and_short_runway_declines():
     assert len(overrides) == 1
 
 
-def test_override_negative_dscr_declines():
-    # Long runway, so only the negative-DSCR rule can cause the decline.
-    decision, overrides = decide(20, dscr=-0.5, runway=99, ltv=50)
+def test_override_negative_dscr_with_short_runway_declines():
+    # Runway 18 months: above the 12-month DSCR<1 rule, so only the negative-DSCR rule declines.
+    decision, overrides = decide(20, dscr=-0.5, runway=18, ltv=50)
     assert decision == DECLINE
-    assert overrides == ["Negative DSCR (cash flow below zero): refer / decline"]
+    assert overrides == ["Negative DSCR (cash flow below zero) and runway under 24 months: refer / decline"]
+
+
+def test_negative_dscr_with_unknown_runway_declines():
+    decision, _ = decide(20, dscr=-0.5, runway=None, ltv=50)
+    assert decision == DECLINE
+
+
+def test_negative_dscr_with_long_runway_is_capped_at_conditions():
+    decision, overrides = decide(20, dscr=-0.5, runway=99, ltv=50)
+    assert decision == CONDITIONS
+    assert overrides == ["Negative DSCR with runway of 24 months or more: cannot be a plain Approve"]
+    # Exactly at the threshold counts as long enough.
+    assert decide(20, dscr=-0.5, runway=24, ltv=50)[0] == CONDITIONS
+    assert decide(20, dscr=-0.5, runway=23.9, ltv=50)[0] == DECLINE
+    # It only caps: a high score still declines.
+    assert decide(70, dscr=-0.5, runway=99, ltv=50)[0] == DECLINE
+
+
+def test_runway_threshold_is_in_config(monkeypatch):
+    monkeypatch.setitem(CONFIG, "min_runway_for_negative_cfads", 36)
+    assert decide(20, dscr=-0.5, runway=30, ltv=50)[0] == DECLINE
+
+
+def test_cash_reserves_flag():
+    rich = Borrower(name="Rich", cash=800, annual_burn=160, cfads=-140, debt_service=19, loan=90,
+                    collateral_value=130)
+    flags = score_borrower(rich)["flags"]
+    assert "Negative operating cash flow; repayment relies on cash reserves" in flags
+    poor = replace(rich, cash=100)   # runway 7.5 months
+    assert "Negative operating cash flow; repayment relies on cash reserves" not in score_borrower(poor)["flags"]
 
 
 def test_dscr_of_exactly_zero_is_not_negative():

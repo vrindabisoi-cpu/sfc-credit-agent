@@ -324,3 +324,14 @@ def test_synthetic_documents_vary_structure_and_launch():
         f = {k: v["value"] for k, v in ev["fields"].items()}
         seen.add((f["spv"], f["step_in_rights"], f["launch_agreement_signed"]))
     assert len(seen) == len(TICKERS)
+
+
+def test_third_revenue_fallback_including_assessed_tax():
+    facts = load("fallback_tags.json")
+    gaap = facts["facts"]["us-gaap"]
+    rows = gaap.pop("RevenueFromContractWithCustomerExcludingAssessedTax")
+    gaap["RevenueFromContractWithCustomerIncludingAssessedTax"] = {"units": {"USD": [
+        dict(rows["units"]["USD"][0], val=70918000)]}}
+    ev = sec.sec_evidence_from_facts("FALL", 7654321, facts)
+    assert ev["fields"]["revenue"]["tag"] == "RevenueFromContractWithCustomerIncludingAssessedTax"
+    assert ev["fields"]["revenue"]["value"] == 70.918

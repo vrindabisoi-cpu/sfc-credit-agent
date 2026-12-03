@@ -19,7 +19,7 @@ from src import llm_cache
 from src import metrics
 from src.extract import FIELD_NAMES, mark_not_applicable
 from src.pricing import price_loan
-from src.scoring import score_borrower, launch_contract_needed, CONFIG as SCORING_CONFIG
+from src.scoring import score_borrower, launch_contract_needed, relies_on_cash_reserves, CONFIG as SCORING_CONFIG
 from src.stress import run_stress_tests
 
 CONFIG = {
@@ -72,6 +72,13 @@ WHERE_TO_FIND = {
 }
 
 
+# For real public companies (SEC XBRL data), some fields need a different request.
+WHERE_TO_FIND_SEC = {
+    "top_customer_pct": "customer revenue breakdown in due diligence "
+                        "(10-Ks disclose major customers in text, not in XBRL)",
+}
+
+
 # =====================================================================
 # 1. Building the credit file
 # =====================================================================
@@ -109,7 +116,15 @@ def generate_conditions(b: Borrower, m, pricing, fields_):
             "text": "Provide a refinancing plan for the {} of debt due within 24 months{} before drawdown.".format(
                 money(b.debt_maturing_24m), src("debt_maturing_24m")),
         })
-    if m["dscr"] is not None and m["dscr"] < SCORING_CONFIG["min_dscr"]:
+    if relies_on_cash_reserves(m["dscr"], m["runway_months"]):
+        # Cash-rich but cash-burning: protect the cash pile rather than ask for new equity.
+        multiple = SCORING_CONFIG["liquidity_covenant_x_debt_service"]
+        candidates.append({
+            "reason": "negative cash flow, repayment from cash reserves",
+            "text": "Minimum liquidity covenant: maintain cash of at least {} ({} x annual debt service of {}{}).".format(
+                money(multiple * b.debt_service), multiple, money(b.debt_service), src("debt_service")),
+        })
+    elif m["dscr"] is not None and m["dscr"] < SCORING_CONFIG["min_dscr"]:
         candidates.append({
             "reason": "DSCR below 1",
             "text": "Sponsor equity injection so that cash flow covers debt payments (DSCR now {} [calculated]).".format(
@@ -175,7 +190,8 @@ def build_credit_file(b: Borrower, evidence=None, weights=None, base_rate_pct=No
     else:
         score, stress, pricing = analysis["score"], analysis["stress"], analysis["pricing"]
 
-    missing = [{"field": f, "suggested_source": WHERE_TO_FIND.get(f, "borrower documents")}
+    where = dict(WHERE_TO_FIND, **(WHERE_TO_FIND_SEC if evidence.get("sec") else {}))
+    missing = [{"field": f, "suggested_source": where.get(f, "borrower documents")}
                for f in evidence["missing_fields"]]
 
     return {

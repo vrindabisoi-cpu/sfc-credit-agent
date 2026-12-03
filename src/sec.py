@@ -35,7 +35,8 @@ CONFIG = {
 FIELD_TAGS = {
     "cash": ["CashAndCashEquivalentsAtCarryingValue",
              "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
-    "revenue": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"],
+    "revenue": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
+                "RevenueFromContractWithCustomerIncludingAssessedTax"],
     "backlog": ["RevenueRemainingPerformanceObligation"],
     "top_customer_pct": ["ConcentrationRiskPercentage1"],
 }

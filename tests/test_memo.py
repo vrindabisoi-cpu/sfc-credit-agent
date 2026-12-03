@@ -10,7 +10,7 @@ from src.borrower import Borrower
 from src.extract import extract_borrower
 from src import memo
 from src.memo import (build_credit_file, write_memo, write_template_memo, save_outputs,
-                      unsupported_numbers, missing_sections, SECTIONS, DISCLAIMER)
+                      unsupported_numbers, missing_sections, manual_evidence, SECTIONS, DISCLAIMER)
 from src.samples import STRONG, WEAK, MIDDLE, ALL_SAMPLES
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
@@ -216,3 +216,43 @@ def test_memo_says_not_applicable():
     strong = write_template_memo(extracted_file(STRONG))
     assert "- Launch services agreement: not applicable, as the asset is already operational." in strong
     assert "launch_agreement_signed" not in text.split("## 8. Missing data")[1]
+
+
+def test_liquidity_covenant_for_cash_rich_burner():
+    """Negative DSCR but long runway: liquidity covenant instead of an equity injection."""
+    rich = Borrower(name="Rich", cash=800, annual_burn=160, cfads=-140, debt_service=19, loan=90,
+                    collateral_value=130, tenor_years=6)
+    cf = build_credit_file(rich)
+    texts = [c["text"] for c in cf["conditions"]]
+    assert any(t.startswith("Minimum liquidity covenant: maintain cash of at least $38.0M (2 x annual "
+                            "debt service of $19.0M") for t in texts)
+    assert not any("equity injection" in t for t in texts)
+    memo_text, _ = write_memo(cf, writer="template")
+    assert unsupported_numbers(memo_text, cf) == []
+
+
+def test_liquidity_covenant_multiple_is_config(monkeypatch):
+    from src.scoring import CONFIG as SCORING_CONFIG
+    monkeypatch.setitem(SCORING_CONFIG, "liquidity_covenant_x_debt_service", 3)
+    rich = Borrower(name="Rich", cash=800, annual_burn=160, cfads=-140, debt_service=19, loan=90,
+                    collateral_value=130)
+    assert any("$57.0M (3 x" in c["text"] for c in build_credit_file(rich)["conditions"])
+
+
+def test_short_runway_burner_still_gets_equity_injection():
+    poor = Borrower(name="Poor", cash=100, annual_burn=160, cfads=-140, debt_service=19, loan=90,
+                    collateral_value=130)
+    texts = [c["text"] for c in build_credit_file(poor)["conditions"]]
+    assert any("equity injection" in t for t in texts)
+    assert not any("liquidity covenant" in t for t in texts)
+
+
+def test_missing_customer_concentration_for_real_company():
+    b = Borrower(name="Real Co", cash=50)
+    evidence = manual_evidence(b)
+    plain = build_credit_file(b, evidence)
+    real = build_credit_file(b, dict(evidence, sec={"ticker": "TEST"}))
+    line = "- top_customer_pct: request the customer revenue breakdown in due diligence " \
+           "(10-Ks disclose major customers in text, not in XBRL)."
+    assert line in write_memo(real, writer="template")[0]
+    assert line not in write_memo(plain, writer="template")[0]
