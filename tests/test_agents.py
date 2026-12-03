@@ -106,7 +106,7 @@ def test_audit_trail_records_every_agent_step():
     steps = [(e["agent"], e["step"]) for e in trail["entries"]]
     assert steps == [
         ("Collector", "read documents"), ("Collector", "extract fields"),
-        ("Analyst", "score risk"), ("Analyst", "stress test"), ("Analyst", "price loan"),
+        ("Analyst", "score risk"), ("Analyst", "stress test"), ("Analyst", "price loan"), ("Analyst", "value asset"),
         ("Underwriter", "build credit file"), ("Underwriter", "write memo"),
     ]
     hashes = [d["sha256"] for d in result["evidence"]["documents"]]
@@ -115,14 +115,14 @@ def test_audit_trail_records_every_agent_step():
         assert entry["config_version"] == result["config_version"]
         assert entry["timestamp"].endswith("+00:00")
     # Groundlink has ground collateral, so the two launch-contract fields are not applicable.
-    assert trail["entries"][1]["summary"] == "20/20 fields found (2 not applicable), 0 conflicts, LLM off"
+    assert trail["entries"][1]["summary"] == "27/27 fields found (2 not applicable), 0 conflicts, LLM off"
     assert trail["run_id"] == result["run_id"]
     json.dumps(result)
 
 
 def test_missing_field_shows_in_collector_summary():
     trail = run("nebula_launchworks", WEAK)["audit_trail"]
-    assert trail["entries"][1]["summary"].startswith("21/22 fields found (0 not applicable)")
+    assert trail["entries"][1]["summary"].startswith("28/29 fields found (0 not applicable)")
 
 
 def test_agents_can_run_one_by_one():

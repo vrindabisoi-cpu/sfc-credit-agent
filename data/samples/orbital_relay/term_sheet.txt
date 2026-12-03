@@ -12,3 +12,6 @@ Structure: The satellites are held in Orbital Relay SPV LLC, a bankruptcy-remote
 Step-In: The lender has step-in rights to appoint a replacement operator following an event of default.
 Debt Service: Annual debt service, including the proposed facility, is projected at $15.0 million.
 Coverage: Cash flow available for debt service for 2025 was $30.0 million.
+Asset Economics: The financed constellation earns contracted revenue of US$22.0 million per year, with asset operating costs of $6.0 million per year.
+Contract: The remaining contract term is 12 years.
+Recovery: After a default, the lender would need about 9 months to take over or sell the asset. Recovery costs, including legal, transition and remarketing costs, are estimated at 15% of the value recovered.

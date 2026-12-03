@@ -46,6 +46,15 @@ class Borrower:
     spv: Optional[bool] = None                  # is the asset held in a special purpose vehicle?
     step_in_rights: Optional[bool] = None       # can the lender step in and run the asset?
 
+    # --- Asset valuation (src/valuation.py; not used in the risk score yet) ---
+    asset_annual_revenue: Optional[float] = None    # contracted revenue the financed asset earns per year
+    asset_annual_opex: Optional[float] = None       # cost of operating the financed asset per year
+    contract_years_remaining: Optional[float] = None  # years left on the asset's revenue contract
+    discount_rate_pct: Optional[float] = None       # rate for present values (default in valuation CONFIG)
+    equipment_only_value: Optional[float] = None    # resale value of the hardware alone
+    recovery_cost_pct: Optional[float] = None       # legal, transition and remarketing costs, % of value
+    transfer_delay_months: Optional[float] = None   # time to take over or sell after a default
+
     def to_dict(self):
         """Return the borrower as a plain dict, ready for json.dumps (or MongoDB later)."""
         return asdict(self)
@@ -75,6 +84,13 @@ FIELD_LABELS = {
     "license": "License",
     "spv": "SPV",
     "step_in_rights": "Lender step-in rights",
+    "asset_annual_revenue": "Asset revenue per year",
+    "asset_annual_opex": "Asset operating costs per year",
+    "contract_years_remaining": "Contract years remaining",
+    "discount_rate_pct": "Discount rate",
+    "equipment_only_value": "Equipment-only value",
+    "recovery_cost_pct": "Recovery costs",
+    "transfer_delay_months": "Transfer delay after default",
 }
 
 

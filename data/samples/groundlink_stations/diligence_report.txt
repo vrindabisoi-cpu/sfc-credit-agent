@@ -9,6 +9,8 @@ Property insurance covers 80% of replacement value.
 
 2. VALUATION
 The independent appraisal value of the ground network is $55.0 million.
+For the cash-flow valuation we use a discount rate of 12%.
+Sold separately, the antennas and ground equipment have an equipment-only value of $30.0 million.
 
 3. LEGAL REVIEW
 Operating license status: granted.

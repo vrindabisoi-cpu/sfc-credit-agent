@@ -21,12 +21,13 @@ from src.extract import FIELD_NAMES, mark_not_applicable
 from src.pricing import price_loan
 from src.scoring import score_borrower, launch_contract_needed, relies_on_cash_reserves, CONFIG as SCORING_CONFIG
 from src.stress import run_stress_tests
+from src.valuation import value_asset, max_loan_for_lgd
 
 CONFIG = {
     "llm_model": "claude-opus-5-5",
     "llm_max_tokens": 16000,
     # Bump this whenever the memo prompt changes, so old cached memos are not reused.
-    "prompt_version": "memo-v1",
+    "prompt_version": "memo-v2",   # v2: added the Valuation section
     "llm_max_words": 450,
     "max_conditions": 4,
     "min_conditions": 2,
@@ -39,10 +40,11 @@ SECTIONS = [
     "2. Repayment capacity",
     "3. Contracts and customers",
     "4. Collateral and recovery",
-    "5. Space-specific risks",
-    "6. Stress results",
-    "7. Pricing and conditions",
-    "8. Missing data",
+    "5. Valuation",
+    "6. Space-specific risks",
+    "7. Stress results",
+    "8. Pricing and conditions",
+    "9. Missing data",
 ]
 
 # Which document would normally supply each field (used in the Missing data section).
@@ -69,6 +71,13 @@ WHERE_TO_FIND = {
     "launch_provider": "launch services agreement or technical diligence report",
     "launch_agreement_signed": "signed launch services agreement",
     "collateral_location": "term sheet (security section)",
+    "asset_annual_revenue": "asset revenue contracts",
+    "asset_annual_opex": "asset operating budget",
+    "contract_years_remaining": "asset revenue contracts",
+    "discount_rate_pct": "valuation report",
+    "equipment_only_value": "independent liquidation appraisal",
+    "recovery_cost_pct": "lender's recovery plan or valuation report",
+    "transfer_delay_months": "lender's recovery plan or term sheet",
 }
 
 
@@ -98,7 +107,7 @@ def manual_evidence(b: Borrower):
     })
 
 
-def generate_conditions(b: Borrower, m, pricing, fields_):
+def generate_conditions(b: Borrower, m, pricing, fields_, valuation=None):
     """2-4 specific lending conditions, most important first. Each has text and the reason."""
     def src(field):
         return source_tag(fields_, field)
@@ -136,6 +145,22 @@ def generate_conditions(b: Borrower, m, pricing, fields_):
             "text": "Fund a debt service reserve account at closing; runway is only {} [calculated].".format(
                 months(m["runway_months"])),
         })
+    lgd = None if valuation is None else valuation["loss_given_default_pct"]
+    if lgd is not None and lgd > valuation["max_loss_given_default_pct"]:
+        limit = valuation["max_loss_given_default_pct"]
+        lgd_loan = max_loan_for_lgd(valuation)
+        if valuation["recovery_value"] == 0:
+            candidates.append({"reason": "high loss given default", "text": (
+                "Add recoverable security before funding: on current terms the lender would recover "
+                "nothing after a default (loss given default 100% [calculated]).")})
+        elif pricing["over_max"] and pricing["max_loan"] <= lgd_loan:
+            # Cutting the loan to the maximum advance already fixes it: say so in that condition.
+            candidates[0]["text"] += (" This also keeps loss given default within {}% (now {:.1f}% "
+                                      "[calculated]).".format(limit, lgd))
+        else:
+            candidates.append({"reason": "high loss given default", "text": (
+                "Limit the loan to {} [calculated] or add security, so that loss given default stays at or "
+                "below {}% (now {:.1f}% [calculated]).".format(money(lgd_loan), limit, lgd))})
     if launch_contract_needed(b) and b.launch_agreement_signed is False:
         candidates.append({
             "reason": "no signed launch services agreement",
@@ -189,8 +214,10 @@ def build_credit_file(b: Borrower, evidence=None, weights=None, base_rate_pct=No
         score = score_borrower(b, weights)
         stress = run_stress_tests(b, weights=weights)
         pricing = price_loan(b, score, base_rate_pct)
+        valuation = value_asset(b)
     else:
         score, stress, pricing = analysis["score"], analysis["stress"], analysis["pricing"]
+        valuation = analysis.get("valuation") or value_asset(b)
 
     where = dict(WHERE_TO_FIND, **(WHERE_TO_FIND_SEC if evidence.get("sec") else {}))
     missing = [{"field": f, "suggested_source": where.get(f, "borrower documents")}
@@ -204,7 +231,8 @@ def build_credit_file(b: Borrower, evidence=None, weights=None, base_rate_pct=No
         "score": score,
         "stress": stress,
         "pricing": pricing,
-        "conditions": generate_conditions(b, m, pricing, fields_),
+        "valuation": valuation,
+        "conditions": generate_conditions(b, m, pricing, fields_, valuation),
         "missing": missing,
         "conflicts": evidence.get("conflicts", []),
         "sec": evidence.get("sec"),   # filing details for real companies, else None
@@ -278,6 +306,79 @@ def describe_empty(cf, field):
     if f["collateral_location"] in SCORING_CONFIG["launch_not_needed_locations"]:
         return "not applicable, as the collateral is on the ground"
     return "not applicable, as the asset is already {}".format(f["launch_status"])
+
+
+def valuation_lines(cf):
+    """The Valuation section: operating value, recovery value and loss given default."""
+    v, f = cf["valuation"], {k: x["value"] for k, x in cf["fields"].items()}
+    inputs, reasons = v["inputs"], v["reasons"]
+    calc = " [calculated]"
+
+    def src(field):
+        # A default from the valuation settings is cited as [default], not [missing].
+        if f[field] is None and field in ("discount_rate_pct", "recovery_cost_pct", "transfer_delay_months"):
+            return " [default]"
+        return source_tag(cf["fields"], field)
+
+    def unavailable(key):
+        return "not available ({})".format(reasons.get(key, "inputs missing"))
+
+    lines = []
+    if v["operating_value"] is None:
+        lines.append("- Operating value: {}.".format(unavailable("operating_value")))
+    else:
+        lines.append("- Operating value: {}{}, the present value of {} a year of net asset cash flow ({}{} revenue "
+                     "less {}{} operating costs) over {:g} years, the shorter of the useful life{} and the contract "
+                     "term{}, at a {:g}% discount rate{}.".format(
+                         money(v["operating_value"]), calc, money(inputs["net_cash_per_year"]),
+                         money(f["asset_annual_revenue"]), src("asset_annual_revenue"),
+                         money(f["asset_annual_opex"]), src("asset_annual_opex"), inputs["years_valued"],
+                         src("useful_life_years"), src("contract_years_remaining"),
+                         inputs["discount_rate_pct"], src("discount_rate_pct")))
+    if v["renewal_value"] is None:
+        lines.append("- With contract renewal: {}.".format(unavailable("renewal_value")))
+    else:
+        lines.append("- With contract renewal to the full useful life of {}: {}{}.".format(
+            years(inputs["useful_life_years"]), money(v["renewal_value"]), calc))
+
+    costs = "after recovery costs of {:g}%{} and a {:g}-month transfer delay{}".format(
+        inputs["recovery_cost_pct"], src("recovery_cost_pct"),
+        inputs["transfer_delay_months"], src("transfer_delay_months"))
+    if v["recovery_value"] is None:
+        lines.append("- Recovery value after a default: {}.".format(unavailable("recovery_value")))
+    elif v["recovery_method"].startswith("sale of the equipment"):
+        lines.append("- Recovery value after a default: {}{}, from selling the equipment alone (equipment-only "
+                     "value {}{}), because the lender does not have both an SPV and step-in rights; {}.".format(
+                         money(v["recovery_value"]), calc, money(f["equipment_only_value"]),
+                         src("equipment_only_value"), costs))
+    elif v["recovery_method"].startswith("nothing"):
+        lines.append("- Recovery value after a default: {}{}: the asset is in orbit without an SPV or step-in "
+                     "rights, so the lender cannot take it over or repossess the hardware.".format(
+                         money(v["recovery_value"]), calc))
+    else:
+        lines.append("- Recovery value after a default: {}{}, from taking over the operating asset through the "
+                     "SPV and step-in rights, {}.".format(money(v["recovery_value"]), calc, costs))
+
+    if v["appraised_value"] is None or v["recovery_value"] is None:
+        lines.append("- Appraised value compared with recovery: {}.".format(unavailable("appraisal_gap_pct")))
+    elif v["appraisal_gap_pct"] is None:
+        lines.append("- Appraised value: {}{}; with no recovery value, the appraisal cannot be relied on after "
+                     "a default.".format(money(v["appraised_value"]), src("collateral_value")))
+    else:
+        note = (" (more than {}% above: treat the appraisal with caution)".format(v["appraisal_gap_flag_pct"])
+                if v["appraisal_above_recovery"] else "")
+        lines.append("- Appraised value: {}{}, which is {:.1f}%{} {} our recovery value{}.".format(
+            money(v["appraised_value"]), src("collateral_value"), abs(v["appraisal_gap_pct"]), calc,
+            "above" if v["appraisal_gap_pct"] >= 0 else "below", note))
+
+    def figure(key):
+        return pct(v[key]) + calc if v[key] is not None else unavailable(key)
+
+    lines.append("- Loan-to-value on recovery value: {}. Loss given default: {}.".format(
+        figure("ltv_on_recovery_pct"), figure("loss_given_default_pct")))
+    for a in v["assumptions"]:
+        lines.append("- Assumption: {}.".format(a))
+    return lines
 
 
 def write_template_memo(cf):
@@ -364,8 +465,13 @@ def write_template_memo(cf):
                      "For collateral in orbit this is the only practical way to recover it.")
     lines.append("")
 
-    # 5. Space-specific risks
+    # 5. Valuation (separate from the risk score)
     lines += ["## " + SECTIONS[4], ""]
+    lines += valuation_lines(cf)
+    lines.append("")
+
+    # 6. Space-specific risks
+    lines += ["## " + SECTIONS[5], ""]
     lines.append("- Launch status: {}{}.".format(f["launch_status"] or NA, src("launch_status")))
     lines.append("- Launch provider: {}{}.".format(
         f["launch_provider"] or describe_empty(cf, "launch_provider"), src("launch_provider")))
@@ -377,8 +483,8 @@ def write_template_memo(cf):
     lines.append("- Insurance: {} of asset value{}.".format(pct(f["insurance_pct"]), src("insurance_pct")))
     lines.append("")
 
-    # 6. Stress results
-    lines += ["## " + SECTIONS[5], ""]
+    # 7. Stress results
+    lines += ["## " + SECTIONS[6], ""]
     for r in cf["stress"]:
         # Say why when an override rule, not the score, set the decision.
         reason = "; ".join(o.split(":")[0] for o in r.get("overrides", []))
@@ -387,8 +493,8 @@ def write_template_memo(cf):
             r["scenario"], r["total"], decision, ratio(r["dscr"]), months(r["runway_months"]), calc))
     lines.append("")
 
-    # 7. Pricing and conditions
-    lines += ["## " + SECTIONS[6], ""]
+    # 8. Pricing and conditions
+    lines += ["## " + SECTIONS[7], ""]
     rate = NA if p["all_in_rate_pct"] is None else "{:.2f}%".format(p["all_in_rate_pct"])
     lines.append("- All-in rate: {}{}, which is the base rate of {} plus a spread of {} bp{}.".format(
         rate, calc, "{:.2f}%".format(p["base_rate_pct"]), p["spread_bp"], calc))
@@ -402,8 +508,8 @@ def write_template_memo(cf):
         lines.append("{}) {}".format(i, c["text"]))
     lines.append("")
 
-    # 8. Missing data
-    lines += ["## " + SECTIONS[7], ""]
+    # 9. Missing data
+    lines += ["## " + SECTIONS[8], ""]
     if cf["missing"]:
         for item in cf["missing"]:
             lines.append("- {}: request the {}.".format(label(item["field"]), item["suggested_source"]))

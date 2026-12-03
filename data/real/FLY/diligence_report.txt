@@ -11,6 +11,8 @@ Approximately 70% of revenue is dependent on contract milestones (assumed).
 
 2. VALUATION
 The appraisal value of the pledged assets is $35.0 million (assumed).
+The cash-flow valuation uses a discount rate of 15% (assumed).
+Sold on its own, the hardware has an equipment-only value of $12.0 million (assumed).
 
 3. LEGAL REVIEW
 Launch license status: pending.

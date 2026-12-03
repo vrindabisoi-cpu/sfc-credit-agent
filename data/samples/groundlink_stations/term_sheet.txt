@@ -12,3 +12,6 @@ Structure: The ground stations are held in Groundlink Assets SPV LLC, a bankrupt
 Step-In: The facility does not include step-in rights; the lender relies on its lien alone.
 Debt Service: Annual debt service, including the proposed facility, is projected at $20.0 million.
 Coverage: Cash flow available for debt service for 2025 was $29.0 million.
+Asset Economics: The financed stations earn contracted revenue of US$14.0 million per year, with asset operating costs of $5.0 million per year.
+Contract: The remaining contract term is 8 years.
+Recovery: After a default, the lender would need about 12 months to take over or sell the asset. Recovery costs, including legal, transition and remarketing costs, are estimated at 15% of the value recovered.

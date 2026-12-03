@@ -23,6 +23,7 @@ from src.stress import Scenario, run_stress_tests
 from src.samples import STRONG, WEAK, MIDDLE
 from src.real import REAL_DIR, TICKERS, company_name
 from src.sec import SecError
+from src.valuation import value_asset, CONFIG as VALUATION_CONFIG
 
 SAMPLE_DIR = os.path.join(os.path.dirname(__file__), "data", "samples")
 SAMPLES = {
@@ -211,8 +212,8 @@ try:
     # reserve their places now and fill them in once the edited result is known.
     kpi_area = st.container()
     notice_area = st.container()
-    tab_overview, tab_evidence, tab_stress, tab_pricing, tab_memo, tab_audit = st.tabs(
-        ["Overview", "Evidence", "Stress test", "Pricing", "Credit memo", "Audit trail"])
+    tab_overview, tab_evidence, tab_value, tab_stress, tab_pricing, tab_memo, tab_audit = st.tabs(
+        ["Overview", "Evidence", "Asset valuation", "Stress test", "Pricing", "Credit memo", "Audit trail"])
 
     # ----- Evidence (first in code: edits here change everything else) -----
     with tab_evidence:
@@ -339,6 +340,64 @@ try:
             if evidence["missing_fields"]:
                 st.caption("Missing data (scored as medium-high risk until supplied): "
                            + ", ".join(label(f) for f in evidence["missing_fields"]) + ".")
+
+    # ----- Asset valuation (separate from the risk score) -----
+    with tab_value:
+        logged = analysis["valuation"]
+        b_now = borrower_from_evidence(evidence)
+        st.caption("Values the financed asset two ways: what it earns while operating, and what SFC would "
+                   "recover after a default. Separate from the risk score, which does not use these figures yet.")
+
+        # What-if sliders start at the run's values; a new key per borrower so they reset.
+        a1, a2, _ = st.columns([1, 1, 1])
+        disc = a1.slider("Discount rate (%)", 0.0, 30.0, float(logged["inputs"]["discount_rate_pct"]), 0.5,
+                         format="%.1f", key="v_disc_" + editor_key)
+        cost = a2.slider("Recovery costs (%)", 0.0, 60.0, float(logged["inputs"]["recovery_cost_pct"]), 1.0,
+                         format="%.0f", key="v_cost_" + editor_key)
+        what_if = (disc != logged["inputs"]["discount_rate_pct"] or cost != logged["inputs"]["recovery_cost_pct"])
+        v = value_asset(b_now, disc, cost) if what_if else logged
+        if what_if:
+            st.caption("What-if values (not part of the logged run). Move the sliders back to "
+                       "{:g}% and {:g}% to see the logged figures.".format(
+                           logged["inputs"]["discount_rate_pct"], logged["inputs"]["recovery_cost_pct"]))
+
+        def figure(key, kind):
+            if v[key] is None:
+                return "n/a"
+            return money(v[key]) if kind == "money" else pct(v[key])
+
+        tiles = [
+            ("Operating value", "operating_value", "money",
+             "Present value of the asset's net cash flow over its contract (or useful life, if shorter)."),
+            ("With renewal", "renewal_value", "money",
+             "The same, if the contract is renewed for the asset's full useful life."),
+            ("Recovery value", "recovery_value", "money",
+             "What SFC gets back after a default, net of recovery costs and the transfer delay."),
+            ("Appraised value", "appraised_value", "money",
+             "The independent appraisal in the documents, for comparison."),
+            ("LTV on recovery value", "ltv_on_recovery_pct", "pct",
+             "Loan divided by recovery value; above 100% means the loan exceeds what can be recovered."),
+            ("Loss given default", "loss_given_default_pct", "pct",
+             "Share of the loan SFC would lose after a default."),
+        ]
+        for row in (tiles[:3], tiles[3:]):
+            cols = st.columns(3)
+            for col, (title, key, kind, explain) in zip(cols, row):
+                with col:
+                    st.metric(title, figure(key, kind), border=True)
+                    st.caption(explain)
+
+        st.markdown("**How SFC recovers:** " + md(v["recovery_method"][:1].upper() + v["recovery_method"][1:]) + ".")
+        notes = [md(f) for f in v["flags"]]          # warnings
+        titles = {key: title for title, key, _, _ in tiles}
+        titles["appraisal_gap_pct"] = "Appraisal comparison"
+        for key, reason in v["reasons"].items():      # why a figure is n/a
+            if key == "appraisal_gap_pct" and v["appraisal_above_recovery"]:
+                continue                              # already covered by the flag above
+            notes.append("{} not available: {}".format(titles.get(key, key), reason))
+        notes += v["assumptions"]                     # defaults we used
+        for note in notes:
+            st.markdown("- " + note)
 
     # ----- Stress test -----
     with tab_stress:

@@ -40,7 +40,7 @@ def test_each_sample_runs_without_errors(sample, total, decision):
     assert not at.error
     assert metric(at, "Risk score") == total
     assert metric(at, "Decision") == decision
-    assert [t.label for t in at.tabs] == ["Overview", "Evidence", "Stress test", "Pricing", "Credit memo",
+    assert [t.label for t in at.tabs] == ["Overview", "Evidence", "Asset valuation", "Stress test", "Pricing", "Credit memo",
                                           "Audit trail"]
     assert any("Run ID" in c.value for c in at.caption)
 
@@ -132,3 +132,26 @@ def test_editing_a_value_updates_the_result():
     assert not at.exception
     assert metric(at, "Decision") == "Approve"   # debt due in 24 months no longer exceeds cash
     assert any("Manual overrides: Cash on hand" in c.value for c in at.caption)
+
+
+def test_asset_valuation_tab_and_sliders():
+    at = run_sample(MIDDLE.name)
+    assert metric(at, "Operating value") == "$44.7M"
+    assert metric(at, "Recovery value") == "$22.8M"
+    assert metric(at, "Loss given default") == "43.1%"
+    assert metric(at, "LTV on recovery value") == "175.7%"
+    key = next(k for k in at.session_state.filtered_state if str(k).startswith("v_cost_"))
+    at.slider(key=key).set_value(40.0).run()
+    assert not at.exception
+    assert metric(at, "Recovery value") == "$16.1M"                  # 30 x 0.6 / 1.12
+    assert any("What-if values" in c.value for c in at.caption)
+    assert metric(at, "Risk score") == "32.6"                        # the logged run is unchanged
+
+
+def test_valuation_tab_with_missing_inputs():
+    """Nebula recovers nothing: LTV on recovery is n/a with a reason, and nothing crashes."""
+    at = run_sample(WEAK.name)
+    assert metric(at, "Recovery value") == "$0.0M"
+    assert metric(at, "LTV on recovery value") == "n/a"
+    assert any("LTV on recovery value not available: no recovery value, so the loan is fully exposed" in m.value
+               for m in at.markdown)

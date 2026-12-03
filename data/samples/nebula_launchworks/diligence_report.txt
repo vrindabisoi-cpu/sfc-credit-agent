@@ -10,6 +10,8 @@ Launch insurance covers 30% of the satellite value; the balance is uninsured.
 
 2. VALUATION
 The appraisal value of the satellite, as built and before launch, is $40.0 million.
+Given the pre-launch risk we apply a discount rate of 15%.
+As built, the hardware alone has an equipment-only value of $18.0 million, although it cannot be repossessed once in orbit.
 
 3. LEGAL REVIEW
 Spectrum license status: pending.

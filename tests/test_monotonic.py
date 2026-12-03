@@ -93,6 +93,9 @@ def test_every_field_is_covered():
     from src.extract import FIELD_NAMES
     covered = set(LOWER_IS_RISKIER + HIGHER_IS_RISKIER + list(LADDERS) + PROTECTIONS)
     not_scored = {"launch_provider"}   # display only
+    # Valuation inputs don't change the score yet; their direction is tested in test_valuation.py.
+    not_scored |= {"asset_annual_revenue", "asset_annual_opex", "contract_years_remaining", "discount_rate_pct",
+                   "equipment_only_value", "recovery_cost_pct", "transfer_delay_months"}
     assert set(FIELD_NAMES) == covered | not_scored
 
 

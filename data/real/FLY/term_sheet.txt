@@ -4,6 +4,7 @@ Company-level figures (cash, revenue, backlog, operating cash flow, debt) come f
 company's 10-K via SEC XBRL data, not from this document.
 
 ASSUMPTIONS (invented for testing, not from any filing):
+- Asset revenue, operating costs, contract term and recovery terms are invented.
 - Facility sized at about 18% of FY2025 revenue reported to the SEC.
 - Collateral split between ground equipment and a spacecraft on a first flight.
 - Weak structure: no SPV, no step-in rights; launch contract status not stated.
@@ -17,3 +18,6 @@ Collateral Location: The collateral is split between ground test equipment and a
 Structure: There is no special purpose vehicle; the assets are owned directly by the company.
 Step-In: The proposed terms do not include step-in rights for the lender.
 Debt Service: Annual debt service, including the proposed facility, is projected at $9.0 million.
+Asset Economics: The financed assets earn contracted revenue of US$10.0 million per year, with asset operating costs of $4.0 million per year (assumed).
+Contract: The remaining contract term is 4 years (assumed).
+Recovery: After a default, the lender would need about 18 months to take over or sell the asset. Recovery costs, including legal, transition and remarketing costs, are estimated at 25% of the value recovered (assumed).

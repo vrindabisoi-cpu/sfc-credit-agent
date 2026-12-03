@@ -1,9 +1,9 @@
 # SFC Credit Agent (MVP)
 
 An MVP credit agent for Space Finance Company. It reads a space borrower's documents and
-extracts 22 credit variables, each with the exact quote and document it came from. It then scores
-risk from 0 to 100 (higher = riskier), stress-tests the score, suggests loan pricing and drafts a
-credit memo. Every number can be traced back to a source, and the same inputs always give the
+extracts 29 credit and valuation variables, each with the exact quote and document it came from. It
+then scores risk from 0 to 100 (higher = riskier), values the financed asset, stress-tests the
+score, suggests loan pricing and drafts a credit memo. Every number can be traced back to a source, and the same inputs always give the
 same answer.
 
 > Prototype for testing the pipeline; not a lending decision. Sample borrowers are fictional,
@@ -42,8 +42,8 @@ rule-based extractor and the template memo.
 | Agent | Input → output | What it does |
 |---|---|---|
 | **Collector** | documents → evidence | Reads PDF, HTML or TXT files and records each file's SHA-256 hash. Extracts each variable with its quote. For a real company, it also fetches the 10-K figures from SEC XBRL. |
-| **Analyst** | evidence → analysis | Calculates the metrics, scores the risk, runs the stress tests and prices the loan. |
-| **Underwriter** | analysis → credit file + memo | Builds a JSON credit file and writes the 8-section memo with a `[source]` on every figure. |
+| **Analyst** | evidence → analysis | Calculates the metrics, scores the risk, runs the stress tests, prices the loan and values the asset. |
+| **Underwriter** | analysis → credit file + memo | Builds a JSON credit file and writes the 9-section memo with a `[source]` on every figure. |
 
 Every run has a **run ID** (a hash of the document hashes, the config version and any manual
 edits) and an **audit trail** of what each agent did. Same inputs give the same run ID and the
@@ -51,7 +51,7 @@ same result. A person can override any value in the app; the override is marked 
 logged, and included in the run ID.
 
 Code: `src/agents.py` (agents), `src/extract.py`, `src/sec.py`, `src/metrics.py`,
-`src/scoring.py`, `src/stress.py`, `src/pricing.py`, `src/memo.py`. The UI is `app.py`.
+`src/scoring.py`, `src/stress.py`, `src/pricing.py`, `src/valuation.py`, `src/memo.py`. The UI is `app.py`.
 
 ## Risk score: 5 categories
 
@@ -82,6 +82,31 @@ Override rules can make the decision stricter, never safer:
 - All-in rate = base rate (4.30%) + spread (150 bp + 9 bp per risk point).
 - Advance rate = 85% minus 0.5% per risk point, with a 30% floor.
 
+## Asset valuation (separate from the score)
+
+As our midpoint report recommended, `src/valuation.py` values two things separately:
+
+- **Operating value:** the present value of the asset's net cash flow (asset revenue minus asset
+  operating costs), over the shorter of its useful life and the contract years remaining, at the
+  discount rate. A second **with renewal** value runs to the full useful life.
+- **Recovery value after a default:**
+  - With an SPV **and** step-in rights, SFC takes over the operating asset: operating value, less
+    recovery costs, discounted for the transfer delay.
+  - Otherwise, only the hardware can be sold: equipment-only value, less recovery costs, after the delay.
+  - An in-orbit asset with no SPV and no step-in rights recovers nothing, because hardware in orbit
+    can't be repossessed.
+
+From these come the **LTV on recovery value** (loan ÷ recovery), the **loss given default**
+(the share of the loan SFC would lose), and a comparison with the appraised value.
+
+- A loss given default above 40% adds a red flag and a memo condition. So does an appraisal more
+  than 25% above the recovery value (flag only).
+- Defaults when the documents are silent: a 12% discount rate, 15% recovery costs and a 12-month
+  transfer delay. Each default used is listed in the memo.
+- The memo has a Valuation section, and the app has an Asset valuation tab with what-if sliders for
+  the discount rate and recovery costs.
+- **The risk score does not use these figures yet.**
+
 ## Data sources
 
 - **Fictional samples** (`data/samples/`): three invented borrowers.
@@ -101,7 +126,7 @@ Override rules can make the decision stricter, never safer:
 ## What is verified, and what isn't
 
 **Verified:**
-- 969 automated tests cover:
+- 1,131 automated tests cover:
   - every metric and override;
   - the stress tests and pricing;
   - extraction with source quotes;
@@ -109,6 +134,8 @@ Override rules can make the decision stricter, never safer:
   - memo number checks (every number in a memo must appear in the credit file);
   - run-ID repeatability;
   - a property test: making any input riskier never lowers the score or gives a safer decision;
+  - the asset valuation, including a property test: higher operating costs, a higher discount rate,
+    a longer transfer delay or higher recovery costs never increase the recovery value;
   - headless clicks through the app.
 - All 8 borrowers run end to end with stable run IDs.
 
@@ -125,8 +152,10 @@ Override rules can make the decision stricter, never safer:
 
 ## Next steps
 
-1. Run the Claude extraction and memo on real documents with an API key, and compare them with the rules.
-2. Replace the document readers with DGML, and store evidence and credit files in MongoDB on Inveniam's platform.
-3. Replace the synthetic loan terms with real term sheets for a pilot deal.
-4. Calibrate weights and thresholds with SFC's credit team, and back-test on past deals.
-5. Add reviewer sign-off and versioned history of the credit file.
+1. **Feed the recovery-based LTV into the risk score**, so the score reflects what SFC would actually
+   recover, not only the appraisal. Today the valuation is shown and flagged but not scored.
+2. Run the Claude extraction and memo on real documents with an API key, and compare them with the rules.
+3. Replace the document readers with DGML, and store evidence and credit files in MongoDB on Inveniam's platform.
+4. Replace the synthetic loan terms with real term sheets for a pilot deal.
+5. Calibrate weights and thresholds with SFC's credit team, and back-test on past deals.
+6. Add reviewer sign-off and versioned history of the credit file.

@@ -4,6 +4,7 @@ Company-level figures (cash, revenue, backlog, operating cash flow, debt) come f
 company's 10-K via SEC XBRL data, not from this document.
 
 ASSUMPTIONS (invented for testing, not from any filing):
+- Asset revenue, operating costs, contract term and recovery terms are invented.
 - Facility sized at about 15% of FY2025 revenue reported to the SEC.
 - Finances new imaging satellites before launch; no launch services agreement signed yet.
 - Mixed structure: no SPV, but the lender has step-in rights.
@@ -17,3 +18,6 @@ Collateral Location: After launch the collateral will be in orbit and cannot be 
 Structure: There is no special purpose vehicle; the satellites will be owned directly by the company.
 Step-In: The lender has step-in rights to appoint a replacement operator following an event of default.
 Debt Service: Annual debt service, including the proposed facility, is projected at $4.5 million.
+Asset Economics: The financed satellites earn contracted revenue of US$7.0 million per year, with asset operating costs of $2.5 million per year (assumed).
+Contract: The remaining contract term is 3 years (assumed).
+Recovery: After a default, the lender would need about 15 months to take over or sell the asset. Recovery costs, including legal, transition and remarketing costs, are estimated at 20% of the value recovered (assumed).

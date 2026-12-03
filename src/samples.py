@@ -31,6 +31,14 @@ STRONG = Borrower(
     license="granted",
     spv=True,
     step_in_rights=True,
+    # Valuation: takeover via SPV + step-in, so recovery follows the operating value.
+    asset_annual_revenue=22,
+    asset_annual_opex=6,
+    contract_years_remaining=12,
+    discount_rate_pct=10,
+    equipment_only_value=35,
+    recovery_cost_pct=15,
+    transfer_delay_months=9,
 )
 
 # Weak: pre-launch startup burning cash, waiting on an emerging rocket.
@@ -59,6 +67,14 @@ WEAK = Borrower(
     license="pending",
     spv=False,
     step_in_rights=False,
+    # Valuation: in orbit with no SPV or step-in, so almost nothing is recoverable.
+    asset_annual_revenue=12,
+    asset_annual_opex=5,
+    contract_years_remaining=4,
+    discount_rate_pct=15,
+    equipment_only_value=18,
+    recovery_cost_pct=20,
+    transfer_delay_months=18,
 )
 
 # Middle: ground-station operator, healthy cash flow but big debt due soon.
@@ -87,6 +103,14 @@ MIDDLE = Borrower(
     license="granted",
     spv=True,
     step_in_rights=False,
+    # Valuation: SPV but no step-in rights, so only the equipment can be sold.
+    asset_annual_revenue=14,
+    asset_annual_opex=5,
+    contract_years_remaining=8,
+    discount_rate_pct=12,
+    equipment_only_value=30,
+    recovery_cost_pct=15,
+    transfer_delay_months=12,
 )
 
 ALL_SAMPLES = [STRONG, WEAK, MIDDLE]

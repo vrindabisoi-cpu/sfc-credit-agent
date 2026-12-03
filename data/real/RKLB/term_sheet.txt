@@ -4,6 +4,7 @@ Company-level figures (cash, revenue, backlog, operating cash flow, debt) come f
 company's 10-K via SEC XBRL data, not from this document.
 
 ASSUMPTIONS (invented for testing, not from any filing):
+- Asset revenue, operating costs, contract term and recovery terms are invented.
 - Facility sized at about 15% of FY2025 revenue reported to the SEC.
 - Financing for ground-based production and test equipment, so no launch is needed.
 - Strong structure: equipment held in an SPV, lender step-in rights.
@@ -17,3 +18,6 @@ Collateral Location: All collateral is ground-based production and test equipmen
 Structure: The equipment is held in RKLB Equipment SPV LLC, a bankruptcy-remote special purpose entity.
 Step-In: The lender has step-in rights to appoint a replacement operator following an event of default.
 Debt Service: Annual debt service, including the proposed facility, is projected at $19.0 million.
+Asset Economics: The financed production line earns contracted revenue of US$40.0 million per year, with asset operating costs of $18.0 million per year (assumed).
+Contract: The remaining contract term is 7 years (assumed).
+Recovery: After a default, the lender would need about 9 months to take over or sell the asset. Recovery costs, including legal, transition and remarketing costs, are estimated at 15% of the value recovered (assumed).

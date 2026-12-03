@@ -12,7 +12,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 
-from src import extract, memo, pricing, scoring, sec, stress
+from src import extract, memo, pricing, scoring, sec, stress, valuation
 from src.edits import apply_edits, changed_values
 from src.extract import extract_borrower, borrower_from_evidence, FIELD_NAMES
 from src.memo import build_credit_file, write_memo, missing_sections, money, DISCLAIMER, SECTIONS
@@ -20,6 +20,7 @@ from src.metrics import calculate_all
 from src.pricing import price_loan, price_under_stress
 from src.scoring import score_borrower
 from src.stress import run_stress_tests
+from src.valuation import value_asset
 
 
 # ---------------------------------------------------------------------
@@ -59,6 +60,7 @@ def config_version(weights=None, base_rate=None):
         "pricing": pricing.CONFIG,
         "extract": extract.CONFIG,
         "memo": memo.CONFIG,
+        "valuation": valuation.CONFIG,
         "sec_tags": sec.TAG_MAPPING,
         "weights": resolve_weights(weights),
         "base_rate_pct": resolve_base_rate(base_rate),
@@ -173,9 +175,18 @@ class AnalystAgent:
             "n/a" if all_in is None else "{:.2f}%".format(all_in),
             money(pricing_result["max_loan"]), money(pricing_result["loan"])))
 
+        # Asset valuation: separate from the risk score (it does not change it yet).
+        asset_value = value_asset(b)
+        log.add(self.name, "value asset", "operating {}, recovery {} ({}), loss given default {}".format(
+            money(asset_value["operating_value"]), money(asset_value["recovery_value"]),
+            asset_value["recovery_method"].split(" (")[0].split(":")[0],
+            "n/a" if asset_value["loss_given_default_pct"] is None
+            else "{:.1f}%".format(asset_value["loss_given_default_pct"])))
+
         return {
             "borrower": b.to_dict(),
             "metrics": calculate_all(b),
+            "valuation": asset_value,
             "score": score,
             "stress": stress_results,
             "pricing": pricing_result,

@@ -11,6 +11,8 @@ In-orbit insurance covers 100% of the appraised fleet value.
 
 2. VALUATION
 The independent appraisal value of the constellation is $100.0 million.
+For the cash-flow valuation we use a discount rate of 10%.
+On a liquidation basis, the satellites alone have an equipment-only value of $35.0 million.
 
 3. LEGAL REVIEW
 FCC license status: granted.

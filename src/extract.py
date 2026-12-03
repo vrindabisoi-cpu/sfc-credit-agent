@@ -28,13 +28,15 @@ CONFIG = {
     "llm_model": "claude-opus-5-5",
     "llm_max_tokens": 16000,
     # Bump this whenever build_prompt() changes, so old cached answers are not reused.
-    "prompt_version": "extract-v2",   # v2: added launch and collateral-location fields
+    "prompt_version": "extract-v3",   # v3: added asset-valuation fields
     # Only sentences containing one of these words are sent to the LLM (keeps the request small).
     "llm_keywords": [
         "cash", "revenue", "backlog", "customer", "milestone", "facility", "tenor",
         "debt", "notes", "loan", "matur", "apprais", "useful life", "availability",
         "uptime", "insurance", "license", "launch", "orbit", "operational", "rocket",
         "falcon", "special purpose", "spv", "step-in",
+        "contracted revenue", "operating costs", "contract term", "discount rate", "equipment-only",
+        "recovery costs", "take over",
     ],
 }
 
@@ -159,6 +161,14 @@ RULES = [
     ("insurance_pct", r"insurance (?:covers|coverage of)\s+" + PCT, first_number),
     ("license", r"license status:\s*(granted|pending|not filed)", lambda m: m.group(1).lower()),
     ("launch_provider", r"launch provider:\s*([^.;(\n]+?)\s*(?:[.;(]|$)", lambda m: m.group(1).strip()),
+    # Asset valuation inputs.
+    ("asset_annual_revenue", r"earns? contracted revenue of\s+" + MONEY, to_millions),
+    ("asset_annual_opex", r"asset operating costs (?:of|are)\s+" + MONEY, to_millions),
+    ("contract_years_remaining", r"remaining contract term (?:is|of)\s+(\d+(?:\.\d+)?)\s*years", first_number),
+    ("discount_rate_pct", r"discount rate of\s+" + PCT, first_number),
+    ("equipment_only_value", r"equipment-only value of\s+" + MONEY, to_millions),
+    ("recovery_cost_pct", r"recovery costs[^%\n]{0,80}?" + PCT, first_number),
+    ("transfer_delay_months", r"(\d+(?:\.\d+)?)\s*months to take over or sell", first_number),
 ]
 
 # Keyword choices, in priority order. For each field, the first choice with any match
@@ -285,6 +295,13 @@ FIELD_DESCRIPTIONS = {
     "launch_provider": "launch company and rocket, as written (e.g. SpaceX Falcon 9)",
     "launch_agreement_signed": "true if a launch services agreement is signed, false if the documents say it is not",
     "collateral_location": "one of: ground, on-orbit, mixed",
+    "asset_annual_revenue": "contracted revenue the financed asset earns per year, US$ millions",
+    "asset_annual_opex": "operating costs of the financed asset per year, US$ millions",
+    "contract_years_remaining": "years remaining on the asset's revenue contract",
+    "discount_rate_pct": "discount rate used to value the asset, percent",
+    "equipment_only_value": "resale value of the hardware alone (equipment-only or liquidation value), US$ millions",
+    "recovery_cost_pct": "legal, transition and remarketing costs of recovering the asset, percent of value",
+    "transfer_delay_months": "months the lender needs to take over or sell the asset after a default",
 }
 
 

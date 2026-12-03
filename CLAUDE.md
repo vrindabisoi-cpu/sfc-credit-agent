@@ -93,4 +93,7 @@ streamlit run app.py              # run the demo UI (once app.py exists)
   Streamlit app (`app.py`), explicit agents with audit trail, launch agreement + collateral location,
   real companies from SEC XBRL (RKLB, IRDM, ASTS, BKSY, FLY) with synthetic loan terms.
 - Step 11: final review before the client demo; `README.md` (overview) and `DEMO.md` (demo script).
+- Step 12: asset valuation (`src/valuation.py`): operating value, recovery value after default,
+  LTV on recovery, loss given default. Kept separate from the risk score on purpose; the next step
+  is to feed recovery-based LTV into the score.
 - The LLM paths are tested only with fake clients; no real API call has been made yet.

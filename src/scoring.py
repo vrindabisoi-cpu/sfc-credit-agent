@@ -13,6 +13,7 @@ Every threshold and weight lives in CONFIG so the team can tweak them in one pla
 import math
 
 from src.borrower import Borrower, label
+from src.valuation import value_asset
 from src import metrics
 
 CONFIG = {
@@ -452,6 +453,7 @@ def score_borrower(b: Borrower, weights=None):
             name: {"value": json_safe(s["value"]), "score": round(s["score"], 1), "missing": s["missing"]}
             for name, s in subs.items()
         },
-        "flags": red_flags(b, values, missing),
+        # Valuation warnings are listed with the flags, but do not change the score.
+        "flags": red_flags(b, values, missing) + value_asset(b)["flags"],
         "missing_data": missing,
     }

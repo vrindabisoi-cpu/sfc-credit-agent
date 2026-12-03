@@ -12,3 +12,6 @@ Structure: There is no special purpose vehicle; the satellite will be owned dire
 Step-In: The proposed terms do not include step-in rights for the lender.
 Debt Service: Annual debt service, including the proposed facility, is projected at $10.0 million.
 Coverage: Cash flow available for debt service for 2025 was $4.0 million.
+Asset Economics: Once in orbit, the satellite is expected to earn contracted revenue of US$12.0 million per year, with asset operating costs of $5.0 million per year.
+Contract: The remaining contract term is 4 years, under the anchor imaging contract.
+Recovery: After a default, the lender would need about 18 months to take over or sell the asset, if it can be done at all. Recovery costs, including legal, transition and remarketing costs, are estimated at 20% of the value recovered.

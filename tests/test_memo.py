@@ -124,7 +124,7 @@ def test_no_missing_data():
 def test_sparse_borrower_does_not_crash():
     cf = build_credit_file(SPARSE)
     text = write_template_memo(cf)
-    assert len(cf["missing"]) == 19
+    assert len(cf["missing"]) == 26   # 19 credit fields + 7 valuation fields
     assert "not available" in text
     assert "- Cash on hand: request the 10-K (liquidity section)." in text
     assert "License grant as a condition precedent to drawdown." in text
@@ -215,7 +215,7 @@ def test_memo_says_not_applicable():
     assert "- Launch services agreement: not applicable, as the collateral is on the ground." in text
     strong = write_template_memo(extracted_file(STRONG))
     assert "- Launch services agreement: not applicable, as the asset is already operational." in strong
-    assert "launch_agreement_signed" not in text.split("## 8. Missing data")[1]
+    assert "launch_agreement_signed" not in text.split("## 9. Missing data")[1]
 
 
 def test_liquidity_covenant_for_cash_rich_burner():

@@ -31,7 +31,15 @@ No override rules changed the decision.
 - Collateral location: on-orbit [term_sheet.txt].
 - Why this matters: with an SPV and step-in rights, the lender can take over the asset company and keep the satellite earning instead of selling it at a distressed price. For collateral in orbit this is the only practical way to recover it.
 
-## 5. Space-specific risks
+## 5. Valuation
+
+- Operating value: $20.0M [calculated], the present value of $7.0M a year of net asset cash flow ($12.0M [term_sheet.txt] revenue less $5.0M [term_sheet.txt] operating costs) over 4 years, the shorter of the useful life [diligence_report.txt] and the contract term [term_sheet.txt], at a 15% discount rate [diligence_report.txt].
+- With contract renewal to the full useful life of 5 years: $23.5M [calculated].
+- Recovery value after a default: $0.0M [calculated]: the asset is in orbit without an SPV or step-in rights, so the lender cannot take it over or repossess the hardware.
+- Appraised value: $40.0M [diligence_report.txt]; with no recovery value, the appraisal cannot be relied on after a default.
+- Loan-to-value on recovery value: not available (no recovery value, so the loan is fully exposed). Loss given default: 100.0% [calculated].
+
+## 6. Space-specific risks
 
 - Launch status: emerging [10k_excerpt.txt].
 - Launch provider: Corvid Launch Aster-1 [diligence_report.txt].
@@ -40,13 +48,13 @@ No override rules changed the decision.
 - Uptime: not available [missing].
 - Insurance: 30.0% of asset value [diligence_report.txt].
 
-## 6. Stress results
+## 7. Stress results
 
 - Base: score 82.7, Refer / decline, DSCR 0.40x, runway 4.0 months [calculated].
 - Downside: score 82.7, Refer / decline, DSCR -0.27x, runway 3.6 months [calculated].
 - Severe: score 82.7, Refer / decline, DSCR -0.90x, runway 3.3 months [calculated].
 
-## 7. Pricing and conditions
+## 8. Pricing and conditions
 
 - All-in rate: 13.24% [calculated], which is the base rate of 4.30% plus a spread of 894.3 bp [calculated].
 - Annual interest: $6.62M [calculated].
@@ -56,14 +64,14 @@ Conditions:
 1) Reduce the loan to $17.5M [calculated] or add collateral to support the $50.0M request [term_sheet.txt].
 2) Sponsor equity injection so that cash flow covers debt payments (DSCR now 0.40x [calculated]).
 3) Fund a debt service reserve account at closing; runway is only 4.0 months [calculated].
-4) Signed launch services agreement with Corvid Launch Aster-1 [diligence_report.txt] before funding.
+4) Add recoverable security before funding: on current terms the lender would recover nothing after a default (loss given default 100% [calculated]).
 
-## 8. Missing data
+## 9. Missing data
 
 - Uptime: request the technical diligence report.
 
 ---
 
-Audit trail: run ID [181a7e93f849], config version [b2ba7f428372].
+Audit trail: run ID [9c818aa94053], config version [2fa4a3e79114].
 
 Prototype output for testing the pipeline; not a lending decision.

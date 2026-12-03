@@ -11,6 +11,8 @@ Approximately 25% of revenue is dependent on contract milestones (assumed).
 
 2. VALUATION
 The independent appraisal value of the pledged equipment is $130.0 million (assumed).
+The cash-flow valuation uses a discount rate of 12% (assumed).
+Sold on its own, the hardware has an equipment-only value of $70.0 million (assumed).
 
 3. LEGAL REVIEW
 Operating license status: granted.

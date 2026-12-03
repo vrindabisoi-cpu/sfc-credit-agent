@@ -10,8 +10,8 @@ Expected results at the default settings:
 
 | Borrower | Score | Decision | Run ID |
 |---|---|---|---|
-| Groundlink Stations | 32.6 (B) | Approve with conditions | `249c1c9dddbe` |
-| RKLB | 23.1 (B) | Approve with conditions | `9ca7e64afb1c` |
+| Groundlink Stations | 32.6 (B) | Approve with conditions | `07c2e7509ae3` |
+| RKLB | 23.1 (B) | Approve with conditions | `ad2cc5a53800` |
 
 ---
 
@@ -34,7 +34,9 @@ Expected results at the default settings:
 5. **Optional: a human edit.** In the Evidence tab, change **Cash on hand** from 30.0 to 60 and press Enter.
    - Say: "A credit officer can override any value. The decision moves to Approve, the change is logged under 'Human reviewer', and the run ID changes."
    - Then change it back to 30.
-6. **Credit memo tab.**
+6. **Optional: Asset valuation tab.**
+   - Say: "Separately from the score, we value the asset two ways. Groundlink has an SPV but no step-in rights, so after a default SFC could only sell the equipment: $22.8M back on a $40M loan, a 43% loss given default. That's why the memo also asks for step-in rights."
+7. **Credit memo tab.**
    - Say: "The memo is drafted automatically. Every figure carries its [source], and the conditions follow from the findings: reduce the loan to the maximum advance, a refinancing plan for the $45M, and step-in rights."
 
 ## 2. RKLB: a real company from SEC data (about 2 minutes)
@@ -59,7 +61,7 @@ Expected results at the default settings:
 - Say: "This is the chain of evidence. The Collector read and hashed the documents and fetched the SEC data. The Analyst scored, stress-tested and priced. The Underwriter wrote the memo."
 - Say: "The run ID is a fingerprint of the inputs and every setting. Same documents and settings, same run ID, same result. It's also stamped at the bottom of the memo."
 - **Click:** sidebar → **Sample borrower** → **Groundlink Stations** → **Run analysis** → **Audit trail** tab.
-- Say: "Back to Groundlink: the same run ID as before, `249c1c9dddbe`."
+- Say: "Back to Groundlink: the same run ID as before, `07c2e7509ae3`."
 - **Click:** **Credit memo** tab → **Download credit file (.json)**.
 - Say: "Everything is also available as JSON, ready for a database."
 
