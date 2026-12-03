@@ -208,3 +208,69 @@ def test_middle_flags_debt_due():
 def test_all_results_are_json_friendly():
     for b in ALL_SAMPLES:
         json.dumps(score_borrower(b))
+
+
+# ---------- Launch contract and collateral location ----------
+
+@pytest.mark.parametrize("fields, expected, missing", [
+    ({"launch_status": "operational"}, 0, False),                                    # already launched
+    ({"launch_status": "operational", "launch_agreement_signed": False}, 0, False),  # still not needed
+    ({"launch_status": "proven", "collateral_location": "ground"}, 0, False),       # ground: no launch
+    ({"launch_status": "emerging", "launch_agreement_signed": True}, 0, False),
+    ({"launch_status": "emerging", "launch_agreement_signed": False}, 70, False),
+    ({"launch_status": "emerging"}, 60, True),                                        # unknown: missing
+])
+def test_launch_contract_score(fields, expected, missing):
+    subs, missing_list = scoring.sub_scores(Borrower(name="t", **fields))
+    assert subs["launch_contract"]["score"] == expected
+    assert ("launch_agreement_signed" in missing_list) is missing
+
+
+@pytest.mark.parametrize("fields, expected", [
+    ({"collateral_location": "ground"}, 0),
+    ({"collateral_location": "mixed"}, 30),
+    ({"collateral_location": "on-orbit", "spv": True, "step_in_rights": True}, 20),
+    ({"collateral_location": "on-orbit", "spv": True, "step_in_rights": False}, 70),
+    ({"collateral_location": "on-orbit", "spv": False, "step_in_rights": True}, 70),
+    ({"collateral_location": "on-orbit"}, 70),   # unknown SPV / step-in is not protection
+    ({"collateral_location": None}, 60),
+    ({"collateral_location": "in space"}, 60),   # unknown value counts as missing
+])
+def test_collateral_location_score(fields, expected):
+    subs, _ = scoring.sub_scores(Borrower(name="t", **fields))
+    assert subs["collateral_location"]["score"] == expected
+
+
+def test_new_sub_scores_are_in_their_categories():
+    assert "launch_contract" in scoring.CONFIG["categories"]["technical"]
+    assert "collateral_location" in scoring.CONFIG["categories"]["collateral"]
+
+
+def test_not_applicable_fields():
+    assert scoring.not_applicable_fields(STRONG) == ["launch_provider", "launch_agreement_signed"]
+    assert scoring.not_applicable_fields(MIDDLE) == ["launch_provider", "launch_agreement_signed"]
+    assert scoring.not_applicable_fields(WEAK) == []
+
+
+def test_new_flags_for_nebula():
+    flags = score_borrower(WEAK)["flags"]
+    assert "No signed launch services agreement" in flags
+    assert "Collateral is in orbit without SPV and step-in rights: hard to recover" in flags
+
+
+def test_no_new_flags_when_protected_or_not_needed():
+    for b in (STRONG, MIDDLE):
+        flags = score_borrower(b)["flags"]
+        assert "No signed launch services agreement" not in flags
+        assert not any("hard to recover" in f for f in flags)
+
+
+def test_not_applicable_fields_are_not_missing_data():
+    assert "launch_agreement_signed" not in score_borrower(STRONG)["missing_data"]
+    assert "launch_agreement_signed" not in score_borrower(MIDDLE)["missing_data"]
+
+
+def test_unprotected_orbit_collateral_is_riskier_than_protected():
+    protected = Borrower(name="t", collateral_location="on-orbit", spv=True, step_in_rights=True)
+    exposed = Borrower(name="t", collateral_location="on-orbit", spv=True, step_in_rights=False)
+    assert score_borrower(exposed)["categories"]["collateral"] > score_borrower(protected)["categories"]["collateral"]

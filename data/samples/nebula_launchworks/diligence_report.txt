@@ -4,6 +4,7 @@ Prepared for Space Finance Company. Fictional document created for testing.
 
 1. TECHNICAL REVIEW
 The satellite has not yet launched, so no on-orbit performance data exists.
+Launch provider: Corvid Launch Aster-1 (no commercial flights to date).
 The satellite is designed for a remaining useful life of 5 years after launch.
 Launch insurance covers 30% of the satellite value; the balance is uninsured.
 

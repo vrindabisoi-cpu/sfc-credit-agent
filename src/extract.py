@@ -22,12 +22,13 @@ from dataclasses import fields
 
 from src.borrower import Borrower
 from src import llm_cache
+from src.scoring import not_applicable_fields
 
 CONFIG = {
     "llm_model": "claude-opus-5-5",
     "llm_max_tokens": 16000,
     # Bump this whenever build_prompt() changes, so old cached answers are not reused.
-    "prompt_version": "extract-v1",
+    "prompt_version": "extract-v2",   # v2: added launch and collateral-location fields
     # Only sentences containing one of these words are sent to the LLM (keeps the request small).
     "llm_keywords": [
         "cash", "revenue", "backlog", "customer", "milestone", "facility", "tenor",
@@ -43,8 +44,10 @@ FIELD_NAMES = [f.name for f in fields(Borrower) if f.name != "name"]
 TEXT_CHOICES = {
     "launch_status": ["operational", "proven", "emerging", "unproven"],
     "license": ["granted", "pending", "not filed"],
+    "collateral_location": ["ground", "on-orbit", "mixed"],
 }
-BOOL_FIELDS = ["spv", "step_in_rights"]
+BOOL_FIELDS = ["spv", "step_in_rights", "launch_agreement_signed"]
+FREE_TEXT_FIELDS = ["launch_provider"]   # any text, kept exactly as written
 
 
 # =====================================================================
@@ -155,16 +158,26 @@ RULES = [
     ("uptime_pct", r"(?:availability|uptime) (?:was|of)\s+" + PCT, first_number),
     ("insurance_pct", r"insurance (?:covers|coverage of)\s+" + PCT, first_number),
     ("license", r"license status:\s*(granted|pending|not filed)", lambda m: m.group(1).lower()),
+    ("launch_provider", r"launch provider:\s*([^.;(\n]+?)\s*(?:[.;(]|$)", lambda m: m.group(1).strip()),
 ]
 
-# Launch status keywords, best status first. The first status with any match wins,
-# so "on orbit since" beats a passing mention of "Falcon 9".
-LAUNCH_KEYWORDS = [
-    ("operational", [r"on orbit since", r"operational since"]),
-    ("proven", [r"falcon 9"]),
-    ("emerging", [r"emerging launch provider"]),
-    ("unproven", [r"maiden flight", r"unproven"]),
-]
+# Keyword choices, in priority order. For each field, the first choice with any match
+# anywhere in the documents wins (so "on orbit since" beats a passing mention of "Falcon 9").
+CHOICE_KEYWORDS = {
+    "launch_status": [
+        ("operational", [r"on orbit since", r"operational since"]),
+        ("proven", [r"falcon 9"]),
+        ("emerging", [r"emerging launch provider"]),
+        ("unproven", [r"maiden flight", r"unproven"]),
+    ],
+    "collateral_location": [
+        ("mixed", [r"collateral (?:is )?(?:split|mixed) between", r"both (?:on|in)-orbit and ground"]),
+        ("on-orbit", [r"collateral (?:is|will be|remains) (?:located )?(?:on|in) orbit",
+                      r"(?:on|in)-orbit collateral"]),
+        ("ground", [r"collateral (?:is|consists of)[^.\n]{0,40}\bground(?:-based)?\b",
+                    r"ground-based collateral"]),
+    ],
+}
 
 # Yes/no fields: negative phrasing is checked FIRST, because a negative sentence
 # often contains the positive words too ("no special purpose vehicle").
@@ -179,6 +192,14 @@ YES_NO_RULES = {
         "negative": [r"(?:does|do|will) not (?:include|provide|grant) (?:any )?step-in",
                      r"no step-in rights", r"without step-in"],
         "positive": [r"(?:lender|agent) (?:has|have|will have|shall have) step-in rights"],
+    },
+    "launch_agreement_signed": {
+        "negative": [r"(?:has|have) not (?:yet )?signed an? launch services agreement",
+                     r"launch services agreement (?:has|have) not (?:yet )?been signed",
+                     r"no (?:signed )?launch services agreement",
+                     r"without an? (?:signed )?launch services agreement"],
+        "positive": [r"(?:signed|executed|entered into) an? launch services agreement",
+                     r"launch services agreement (?:was|has been|is) (?:signed|executed)"],
     },
 }
 
@@ -208,17 +229,18 @@ def find_with_rules(docs):
                 if match:
                     found[field] = evidence_item(convert(match), sentence, doc_name, "rules")
 
-    # Launch status: try statuses in priority order.
-    for status, patterns in LAUNCH_KEYWORDS:
-        if "launch_status" in found:
-            break
-        for doc_name, text in docs.items():
-            if "launch_status" in found:
+    # Keyword choices (launch status, collateral location): try choices in priority order.
+    for field, choices in CHOICE_KEYWORDS.items():
+        for choice, patterns in choices:
+            if field in found:
                 break
-            for sentence in split_sentences(text):
-                if any(re.search(p, sentence, re.IGNORECASE) for p in patterns):
-                    found["launch_status"] = evidence_item(status, sentence, doc_name, "rules")
+            for doc_name, text in docs.items():
+                if field in found:
                     break
+                for sentence in split_sentences(text):
+                    if any(re.search(p, sentence, re.IGNORECASE) for p in patterns):
+                        found[field] = evidence_item(choice, sentence, doc_name, "rules")
+                        break
 
     # Yes/no fields.
     for field, rule in YES_NO_RULES.items():
@@ -260,6 +282,9 @@ FIELD_DESCRIPTIONS = {
     "license": "one of: granted, pending, not filed",
     "spv": "true if the asset is held in a special purpose vehicle, false if the documents say it is not",
     "step_in_rights": "true if the lender has step-in rights, false if the documents say it does not",
+    "launch_provider": "launch company and rocket, as written (e.g. SpaceX Falcon 9)",
+    "launch_agreement_signed": "true if a launch services agreement is signed, false if the documents say it is not",
+    "collateral_location": "one of: ground, on-orbit, mixed",
 }
 
 
@@ -309,6 +334,8 @@ def value_is_valid(field, value):
         return value in TEXT_CHOICES[field]
     if field in BOOL_FIELDS:
         return isinstance(value, bool)
+    if field in FREE_TEXT_FIELDS:
+        return isinstance(value, str) and value.strip() != ""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
@@ -356,7 +383,9 @@ def verify_llm_fields(raw, docs):
             dropped.append({"field": field, "reason": "unknown document: {!r}".format(document)})
         elif not quote or quote not in docs[document]:
             dropped.append({"field": field, "reason": "quote not found word for word in " + str(document)})
-        elif (field not in TEXT_CHOICES and field not in BOOL_FIELDS
+        elif field in FREE_TEXT_FIELDS and value not in quote:
+            dropped.append({"field": field, "reason": "text {!r} does not appear in its quote".format(value)})
+        elif (field not in TEXT_CHOICES and field not in BOOL_FIELDS and field not in FREE_TEXT_FIELDS
               and not any(same_value(value, n) for n in numbers_in(quote))):
             dropped.append({"field": field, "reason": "value {} does not appear in its quote".format(value)})
         else:
@@ -455,20 +484,37 @@ def extract_borrower(paths, name, use_llm=None, client=None):
 
     # Every field gets an entry, found or missing.
     field_evidence = {f: found.get(f, missing_item()) for f in FIELD_NAMES}
-    missing = [f for f in FIELD_NAMES if field_evidence[f]["method"] == "missing"]
 
     evidence = {
         "borrower": name,
         "documents": documents,
         "fields": field_evidence,
-        "missing_fields": missing,
         "llm_used": bool(use_llm),
         "llm_cached": llm_cached,
         "llm_dropped": llm_dropped,
         "conflicts": conflicts,
         "llm_error": llm_error,
     }
+    evidence = mark_not_applicable(evidence)
     return borrower_from_evidence(evidence), evidence
+
+
+def mark_not_applicable(evidence):
+    """Label empty fields as "missing" or "not applicable", and list both.
+
+    Example: launch_agreement_signed is not applicable when the satellite is already
+    operational. Returns a NEW evidence dict; the one passed in is not changed.
+    """
+    not_needed = not_applicable_fields(borrower_from_evidence(evidence))
+    fields_ = {}
+    for f in FIELD_NAMES:
+        item = evidence["fields"][f]
+        if item["value"] is None and item["method"] in ("missing", "not applicable"):
+            item = dict(item, method="not applicable" if f in not_needed else "missing")
+        fields_[f] = item
+    return dict(evidence, fields=fields_,
+                missing_fields=[f for f in FIELD_NAMES if fields_[f]["method"] == "missing"],
+                not_applicable_fields=[f for f in FIELD_NAMES if fields_[f]["method"] == "not applicable"])
 
 
 def borrower_from_evidence(evidence):

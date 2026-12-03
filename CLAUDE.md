@@ -74,6 +74,6 @@ streamlit run app.py              # run the demo UI (once app.py exists)
   Bump `prompt_version` in `src/extract.py` / `src/memo.py` whenever a prompt changes.
 
 ## Status
-- Steps 1–8 done: metrics, scoring, stress, pricing, extraction with source quotes, memo,
-  Streamlit app (`app.py`), explicit agents with audit trail.
+- Steps 1–9 done: metrics, scoring, stress, pricing, extraction with source quotes, memo,
+  Streamlit app (`app.py`), explicit agents with audit trail, launch agreement + collateral location.
 - The LLM paths are tested only with fake clients; no real API call has been made yet.

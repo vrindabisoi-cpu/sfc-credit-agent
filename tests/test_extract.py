@@ -47,7 +47,7 @@ def test_every_value_has_a_quote_from_its_document(folder, sample):
     texts = {name: read_document(os.path.join(SAMPLE_DIR, folder, name))
              for name in os.listdir(os.path.join(SAMPLE_DIR, folder))}
     for field, item in evidence["fields"].items():
-        if item["method"] == "missing":
+        if item["method"] in ("missing", "not applicable"):
             assert item["value"] is None and item["quote"] is None
         else:
             assert item["method"] == "rules"
@@ -303,3 +303,56 @@ def test_save_evidence_writes_json(tmp_path):
     assert loaded["borrower"] == STRONG.name
     assert loaded["fields"]["loan"]["value"] == 58
     assert loaded["missing_fields"] == []
+
+
+# ---------- Launch agreement, launch provider and collateral location ----------
+
+@pytest.mark.parametrize("sentence, value", [
+    ("The company has not yet signed a launch services agreement.", False),
+    ("A launch services agreement has not been signed.", False),
+    ("There is no launch services agreement in place.", False),
+    ("The company signed a launch services agreement with Corvid Launch in May.", True),
+    ("A launch services agreement was executed in March.", True),
+])
+def test_launch_agreement_wording(sentence, value):
+    assert rules_on(sentence)["launch_agreement_signed"] is value
+
+
+def test_launch_provider_kept_as_written():
+    assert rules_on("Launch provider: SpaceX Falcon 9.")["launch_provider"] == "SpaceX Falcon 9"
+    assert rules_on("Launch provider: Corvid Launch Aster-1 (first flight 2026).")["launch_provider"] == \
+        "Corvid Launch Aster-1"
+
+
+@pytest.mark.parametrize("sentence, location", [
+    ("The pledged collateral is in orbit.", "on-orbit"),
+    ("After launch the collateral will be in orbit.", "on-orbit"),
+    ("All collateral is ground-based.", "ground"),
+    ("The collateral is split between ground stations and two satellites.", "mixed"),
+])
+def test_collateral_location_wording(sentence, location):
+    assert rules_on(sentence)["collateral_location"] == location
+
+
+def test_not_applicable_fields_reported_separately():
+    _, evidence = run("groundlink_stations", MIDDLE)
+    assert evidence["not_applicable_fields"] == ["launch_provider", "launch_agreement_signed"]
+    assert evidence["fields"]["launch_agreement_signed"]["method"] == "not applicable"
+    assert "launch_agreement_signed" not in evidence["missing_fields"]
+
+
+def test_missing_launch_agreement_is_missing_when_needed(tmp_path):
+    doc = tmp_path / "doc.txt"
+    doc.write_text("We booked a ride with an emerging launch provider.\n")
+    _, evidence = extract_borrower(str(doc), "Pre-launch Co", use_llm=False)
+    assert "launch_agreement_signed" in evidence["missing_fields"]
+
+
+def test_llm_launch_provider_must_appear_in_quote():
+    docs = {"r.txt": "Launch provider: SpaceX Falcon 9.\n"}
+    good = {"launch_provider": {"value": "SpaceX Falcon 9", "quote": "Launch provider: SpaceX Falcon 9.",
+                                "document": "r.txt"}}
+    bad = {"launch_provider": {"value": "Rocket Lab Electron", "quote": "Launch provider: SpaceX Falcon 9.",
+                               "document": "r.txt"}}
+    assert "launch_provider" in verify_llm_fields(good, docs)[0]
+    assert verify_llm_fields(bad, docs)[1][0]["field"] == "launch_provider"

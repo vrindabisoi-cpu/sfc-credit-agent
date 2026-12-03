@@ -83,7 +83,7 @@ def reasons(cf):
 def test_groundlink_conditions():
     cf = build_credit_file(MIDDLE)
     assert reasons(cf) == ["loan above maximum advance", "debt due in 24 months exceeds cash", "no step-in rights"]
-    assert "Reduce the loan to $37.4M" in cf["conditions"][0]["text"]
+    assert "Reduce the loan to $38.0M" in cf["conditions"][0]["text"]
     assert "$45.0M" in cf["conditions"][1]["text"]
 
 
@@ -124,7 +124,7 @@ def test_no_missing_data():
 def test_sparse_borrower_does_not_crash():
     cf = build_credit_file(SPARSE)
     text = write_template_memo(cf)
-    assert len(cf["missing"]) == 16
+    assert len(cf["missing"]) == 19
     assert "not available" in text
     assert "- cash: request the 10-K (liquidity section)." in text
     assert "License grant as a condition precedent to drawdown." in text
@@ -185,3 +185,34 @@ def test_save_outputs(tmp_path):
         assert json.load(f)["borrower"] == MIDDLE.name
     with open(memo_path) as f:
         assert f.read() == text
+
+
+# ---------- Launch agreement and collateral location ----------
+
+def test_launch_agreement_condition_names_the_provider():
+    # A borrower whose only issue is the missing launch agreement, so the condition isn't crowded out.
+    b = Borrower(name="Prelaunch (fictional)", launch_status="proven", launch_provider="SpaceX Falcon 9",
+                 launch_agreement_signed=False, collateral_location="on-orbit", spv=True, step_in_rights=True)
+    texts = [c["text"] for c in build_credit_file(b)["conditions"]]
+    assert "Signed launch services agreement with SpaceX Falcon 9 [manual input] before funding." in texts
+
+
+def test_no_launch_condition_when_not_needed():
+    for b in (STRONG, MIDDLE):
+        assert "no signed launch services agreement" not in reasons(build_credit_file(b))
+
+
+def test_memo_shows_new_fields_with_sources():
+    text = write_template_memo(extracted_file(WEAK))
+    assert "- Launch provider: Corvid Launch Aster-1 [diligence_report.txt]." in text
+    assert "- Launch services agreement: not signed [10k_excerpt.txt]." in text
+    assert "- Collateral location: on-orbit [term_sheet.txt]." in text
+
+
+def test_memo_says_not_applicable():
+    text = write_template_memo(extracted_file(MIDDLE))
+    assert "- Launch provider: not applicable, as the collateral is on the ground." in text
+    assert "- Launch services agreement: not applicable, as the collateral is on the ground." in text
+    strong = write_template_memo(extracted_file(STRONG))
+    assert "- Launch services agreement: not applicable, as the asset is already operational." in strong
+    assert "launch_agreement_signed" not in text.split("## 8. Missing data")[1]

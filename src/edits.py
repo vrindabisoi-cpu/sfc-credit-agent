@@ -4,7 +4,8 @@ An edited value replaces the extracted one and is marked method "manual", with n
 quote or document, so the memo cites it as [manual input].
 """
 
-from src.extract import FIELD_NAMES, TEXT_CHOICES, BOOL_FIELDS, borrower_from_evidence
+from src.extract import (FIELD_NAMES, TEXT_CHOICES, BOOL_FIELDS, FREE_TEXT_FIELDS,
+                         borrower_from_evidence, mark_not_applicable)
 
 
 def value_to_text(field, value):
@@ -27,6 +28,8 @@ def text_to_value(field, text):
         if text.lower() in ("no", "false", "n"):
             return False
         raise ValueError("{} must be yes or no".format(field))
+    if field in FREE_TEXT_FIELDS:
+        return text
     if field in TEXT_CHOICES:
         if text.lower() in TEXT_CHOICES[field]:
             return text.lower()
@@ -52,9 +55,10 @@ def apply_edits(name, evidence, edited_values):
         else:
             value = text_to_value(field, text)
             fields_[field] = {"value": value, "quote": None, "document": None,
-                                  "method": "manual" if value is not None else "missing"}
-    new_evidence = dict(evidence, fields=fields_,
-                        missing_fields=[f for f in FIELD_NAMES if fields_[f]["method"] == "missing"])
+                              "method": "manual" if value is not None else "missing"}
+    # An edit can change what is needed (e.g. launch status no longer "operational"),
+    # so re-label empty fields as missing or not applicable.
+    new_evidence = mark_not_applicable(dict(evidence, fields=fields_))
     borrower = borrower_from_evidence(dict(new_evidence, borrower=name))
     return borrower, new_evidence
 

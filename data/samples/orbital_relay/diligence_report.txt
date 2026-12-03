@@ -5,6 +5,7 @@ Prepared for Space Finance Company. Fictional document created for testing.
 1. TECHNICAL REVIEW
 Constellation availability was 99.5% over the trailing twelve months.
 All six satellites have been operational since March 2021 with no loss of service.
+Launch provider: SpaceX Falcon 9.
 Based on fuel and battery margins, the satellites have a remaining useful life of 15 years.
 In-orbit insurance covers 100% of the appraised fleet value.
 

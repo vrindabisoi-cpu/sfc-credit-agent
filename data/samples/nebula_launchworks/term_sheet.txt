@@ -7,6 +7,7 @@ Lender: Space Finance Company
 Facility Amount: US$50.0 million
 Tenor: 5 years
 Security: Lien over the first Earth-observation satellite once launched.
+Collateral Location: After launch the collateral will be in orbit and cannot be repossessed physically.
 Structure: There is no special purpose vehicle; the satellite will be owned directly by Nebula Launchworks alongside its other assets.
 Step-In: The proposed terms do not include step-in rights for the lender.
 Debt Service: Annual debt service, including the proposed facility, is projected at $10.0 million.

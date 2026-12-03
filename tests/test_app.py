@@ -30,9 +30,9 @@ def test_start_page_has_no_errors():
 
 
 @pytest.mark.parametrize("sample, total, decision", [
-    (STRONG, "4.5", "Approve"),
-    (WEAK, "82.6", "Refer / decline"),
-    (MIDDLE, "34.1", "Approve with conditions"),
+    (STRONG, "5.3", "Approve"),
+    (WEAK, "81.8", "Refer / decline"),
+    (MIDDLE, "31.7", "Approve with conditions"),
 ])
 def test_each_sample_runs_without_errors(sample, total, decision):
     at = run_sample(sample.name)
@@ -52,8 +52,8 @@ def test_weights_and_base_rate_change_results():
     at.sidebar.slider(key="w_financial").set_value(50).run()
     at.sidebar.number_input(key="base_rate").set_value(5.0).run()
     assert not at.exception
-    assert metric(at, "Risk score (0-100, higher = riskier)") != "34.1"
-    assert metric(at, "All-in rate") != "8.87%"
+    assert metric(at, "Risk score (0-100, higher = riskier)") != "31.7"
+    assert metric(at, "All-in rate") != "8.65%"   # Groundlink at the default 4.30% base rate
 
 
 def test_custom_scenario_slider_updates():

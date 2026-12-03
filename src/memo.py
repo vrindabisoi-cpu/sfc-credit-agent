@@ -17,9 +17,9 @@ import re
 from src.borrower import Borrower
 from src import llm_cache
 from src import metrics
-from src.extract import FIELD_NAMES
+from src.extract import FIELD_NAMES, mark_not_applicable
 from src.pricing import price_loan
-from src.scoring import score_borrower, CONFIG as SCORING_CONFIG
+from src.scoring import score_borrower, launch_contract_needed, CONFIG as SCORING_CONFIG
 from src.stress import run_stress_tests
 
 CONFIG = {
@@ -66,6 +66,9 @@ WHERE_TO_FIND = {
     "insurance_pct": "technical diligence report or insurance certificate",
     "launch_status": "technical diligence report or launch contract",
     "license": "legal diligence report",
+    "launch_provider": "launch services agreement or technical diligence report",
+    "launch_agreement_signed": "signed launch services agreement",
+    "collateral_location": "term sheet (security section)",
 }
 
 
@@ -80,13 +83,12 @@ def manual_evidence(b: Borrower):
         value = getattr(b, f)
         method = "missing" if value is None else "manual"
         field_items[f] = {"value": value, "quote": None, "document": None, "method": method}
-    return {
+    return mark_not_applicable({
         "borrower": b.name,
         "documents": [],
         "fields": field_items,
-        "missing_fields": [f for f in FIELD_NAMES if getattr(b, f) is None],
         "conflicts": [],
-    }
+    })
 
 
 def generate_conditions(b: Borrower, m, pricing, fields_):
@@ -118,6 +120,12 @@ def generate_conditions(b: Borrower, m, pricing, fields_):
             "reason": "short runway",
             "text": "Fund a debt service reserve account at closing; runway is only {} [calculated].".format(
                 months(m["runway_months"])),
+        })
+    if launch_contract_needed(b) and b.launch_agreement_signed is False:
+        candidates.append({
+            "reason": "no signed launch services agreement",
+            "text": "Signed launch services agreement with {}{} before funding.".format(
+                b.launch_provider or "the launch provider", src("launch_provider") if b.launch_provider else ""),
         })
     if b.spv is False:
         candidates.append({"reason": "no SPV",
@@ -228,12 +236,24 @@ def source_tag(fields_, field):
         return " [{}]".format(item["document"])
     if method == "manual":
         return " [manual input]"
+    if method == "not applicable":
+        return ""   # nothing to cite; the text says why the field is not needed
     return " [missing]"
 
 
 # =====================================================================
 # 3. Template writer
 # =====================================================================
+
+def describe_empty(cf, field):
+    """Text for an empty field: why it is not applicable, or "not available"."""
+    if cf["fields"][field]["method"] != "not applicable":
+        return NA
+    f = {k: v["value"] for k, v in cf["fields"].items()}
+    if f["collateral_location"] in SCORING_CONFIG["launch_not_needed_locations"]:
+        return "not applicable, as the collateral is on the ground"
+    return "not applicable, as the asset is already {}".format(f["launch_status"])
+
 
 def write_template_memo(cf):
     """Fill the 8 sections from the credit file. Always works, even with missing data."""
@@ -298,13 +318,20 @@ def write_template_memo(cf):
         years(m["life_buffer"]), calc))
     lines.append("- Asset held in an SPV: {}{}. Lender step-in rights: {}{}.".format(
         yes_no(f["spv"]), src("spv"), yes_no(f["step_in_rights"]), src("step_in_rights")))
+    lines.append("- Collateral location: {}{}.".format(f["collateral_location"] or NA, src("collateral_location")))
     lines.append("- Why this matters: with an SPV and step-in rights, the lender can take over the "
-                 "asset company and keep the satellite earning instead of selling it at a distressed price.")
+                 "asset company and keep the satellite earning instead of selling it at a distressed price. "
+                 "For collateral in orbit this is the only practical way to recover it.")
     lines.append("")
 
     # 5. Space-specific risks
     lines += ["## " + SECTIONS[4], ""]
     lines.append("- Launch status: {}{}.".format(f["launch_status"] or NA, src("launch_status")))
+    lines.append("- Launch provider: {}{}.".format(
+        f["launch_provider"] or describe_empty(cf, "launch_provider"), src("launch_provider")))
+    agreement = {True: "signed", False: "not signed", None: describe_empty(cf, "launch_agreement_signed")}
+    lines.append("- Launch services agreement: {}{}.".format(
+        agreement[f["launch_agreement_signed"]], src("launch_agreement_signed")))
     lines.append("- License: {}{}.".format(f["license"] or NA, src("license")))
     lines.append("- Uptime: {}{}.".format(pct(f["uptime_pct"]), src("uptime_pct")))
     lines.append("- Insurance: {} of asset value{}.".format(pct(f["insurance_pct"]), src("insurance_pct")))

@@ -4,8 +4,8 @@ Documents reviewed: [10k_excerpt.txt], [diligence_report.txt], [term_sheet.txt]
 
 ## 1. Recommendation
 
-**Approve with conditions.** Grade B, risk score 34.1 [calculated], where a higher score means higher risk.
-Category scores [calculated]: financial 48.6, contracts 33.1, collateral 22.7, technical 22.8, legal 25.0.
+**Approve with conditions.** Grade B, risk score 31.7 [calculated], where a higher score means higher risk.
+Category scores [calculated]: financial 48.6, contracts 33.1, collateral 15.2, technical 17.1, legal 25.0.
 - Override: Debt due in 24 months exceeds cash: cannot be a plain Approve.
 
 ## 2. Repayment capacity
@@ -28,29 +28,32 @@ Category scores [calculated]: financial 48.6, contracts 33.1, collateral 22.7, t
 - Collateral value: $55.0M [diligence_report.txt]; loan-to-value 72.7% [calculated].
 - Useful life 20 years [diligence_report.txt] against a tenor of 6 years [term_sheet.txt], leaving a buffer of 14 years [calculated].
 - Asset held in an SPV: yes [term_sheet.txt]. Lender step-in rights: no [term_sheet.txt].
-- Why this matters: with an SPV and step-in rights, the lender can take over the asset company and keep the satellite earning instead of selling it at a distressed price.
+- Collateral location: ground [term_sheet.txt].
+- Why this matters: with an SPV and step-in rights, the lender can take over the asset company and keep the satellite earning instead of selling it at a distressed price. For collateral in orbit this is the only practical way to recover it.
 
 ## 5. Space-specific risks
 
 - Launch status: proven [10k_excerpt.txt].
+- Launch provider: not applicable, as the collateral is on the ground.
+- Launch services agreement: not applicable, as the collateral is on the ground.
 - License: granted [diligence_report.txt].
 - Uptime: 98.0% [diligence_report.txt].
 - Insurance: 80.0% of asset value [diligence_report.txt].
 
 ## 6. Stress results
 
-- Base: score 34.1, Approve with conditions, DSCR 1.45x, runway 99+ months [calculated].
-- Downside: score 43.0, Approve with conditions, DSCR 0.62x, runway 47.7 months [calculated].
-- Severe: score 54.7, Refer / decline, DSCR -0.73x, runway 10.4 months [calculated].
+- Base: score 31.7, Approve with conditions, DSCR 1.45x, runway 99+ months [calculated].
+- Downside: score 39.8, Approve with conditions, DSCR 0.62x, runway 47.7 months [calculated].
+- Severe: score 50.5, Refer / decline, DSCR -0.73x, runway 10.4 months [calculated].
 
 ## 7. Pricing and conditions
 
-- All-in rate: 8.87% [calculated], which is the base rate of 4.30% plus a spread of 456.9 bp [calculated].
-- Annual interest: $3.55M [calculated].
-- Maximum loan: $37.4M at an advance rate of 68.0% [calculated], against $40.0M requested [term_sheet.txt].
+- All-in rate: 8.65% [calculated], which is the base rate of 4.30% plus a spread of 435.3 bp [calculated].
+- Annual interest: $3.46M [calculated].
+- Maximum loan: $38.0M at an advance rate of 69.2% [calculated], against $40.0M requested [term_sheet.txt].
 
 Conditions:
-1) Reduce the loan to $37.4M [calculated] or add collateral to support the $40.0M request [term_sheet.txt].
+1) Reduce the loan to $38.0M [calculated] or add collateral to support the $40.0M request [term_sheet.txt].
 2) Provide a refinancing plan for the $45.0M of debt due within 24 months [10k_excerpt.txt] before drawdown.
 3) Require step-in rights for the lender in the security documents.
 
@@ -60,6 +63,6 @@ No credit variables are missing.
 
 ---
 
-Audit trail: run ID [a3483fe4cf51], config version [58c7a80f3db6].
+Audit trail: run ID [749332316394], config version [5a2c284b5962].
 
 Prototype output for testing the pipeline; not a lending decision.

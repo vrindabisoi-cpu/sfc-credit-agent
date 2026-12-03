@@ -39,12 +39,28 @@ CONFIG = {
     # Structure: start at 0, add these points when protection is not in place.
     "structure": {"no_spv": 50, "no_step_in_rights": 50},
 
+    # Launch contract: is a launch services agreement signed?
+    "launch_contract": {"not_needed": 0, "signed": 0, "not_signed": 70},
+    # A launch contract is not needed (and launch_provider / launch_agreement_signed are
+    # "not applicable") when the asset is already operational or the collateral is on the ground.
+    "launch_not_needed_statuses": ["operational"],
+    "launch_not_needed_locations": ["ground"],
+
+    # Collateral location: an in-orbit asset can only be recovered by taking over the
+    # company that owns it, so it is low risk only with an SPV AND step-in rights.
+    "collateral_location": {
+        "ground": 0,
+        "mixed": 30,
+        "on-orbit, with SPV and step-in rights": 20,
+        "on-orbit, without them": 70,
+    },
+
     # Which sub-scores belong to which category.
     "categories": {
         "financial":  ["runway_months", "dscr", "maturities_vs_cash"],
         "contracts":  ["backlog_cover", "top_customer_pct", "milestone_dependent_pct"],
-        "collateral": ["ltv_pct", "life_buffer"],
-        "technical":  ["uptime_pct", "insurance_pct", "launch_status"],
+        "collateral": ["ltv_pct", "life_buffer", "collateral_location"],
+        "technical":  ["uptime_pct", "insurance_pct", "launch_status", "launch_contract"],
         "legal":      ["license", "structure"],
     },
 
@@ -100,6 +116,48 @@ def structure_score(b: Borrower):
     return score
 
 
+def launch_contract_needed(b: Borrower):
+    """False if the asset is already operational or the collateral is on the ground."""
+    return (b.launch_status not in CONFIG["launch_not_needed_statuses"]
+            and b.collateral_location not in CONFIG["launch_not_needed_locations"])
+
+
+def not_applicable_fields(b: Borrower):
+    """Fields that don't need a value for this borrower (so they are not "missing")."""
+    if launch_contract_needed(b):
+        return []
+    return ["launch_provider", "launch_agreement_signed"]
+
+
+def recovery_protected(b: Borrower):
+    """True only if the lender can take over the asset company: SPV AND step-in rights."""
+    return b.spv is True and b.step_in_rights is True
+
+
+def launch_contract_score(b: Borrower):
+    """Return (score, is_missing) for the launch services agreement."""
+    table = CONFIG["launch_contract"]
+    if not launch_contract_needed(b):
+        return table["not_needed"], False
+    if b.launch_agreement_signed is None:
+        return CONFIG["missing_score"], True
+    return (table["signed"] if b.launch_agreement_signed else table["not_signed"]), False
+
+
+def collateral_location_score(b: Borrower):
+    """Return (score, is_missing) for where the collateral is."""
+    table = CONFIG["collateral_location"]
+    if b.collateral_location == "ground":
+        return table["ground"], False
+    if b.collateral_location == "mixed":
+        return table["mixed"], False
+    if b.collateral_location == "on-orbit":
+        if recovery_protected(b):
+            return table["on-orbit, with SPV and step-in rights"], False
+        return table["on-orbit, without them"], False
+    return CONFIG["missing_score"], True   # None or an unknown value
+
+
 def raw_values(b: Borrower):
     """Collect the value behind each sub-score: calculated metrics plus raw borrower fields."""
     values = metrics.calculate_all(b)
@@ -110,6 +168,9 @@ def raw_values(b: Borrower):
     values["launch_status"] = b.launch_status
     values["license"] = b.license
     values["structure"] = {"spv": b.spv, "step_in_rights": b.step_in_rights}
+    values["launch_contract"] = {"launch_agreement_signed": b.launch_agreement_signed,
+                                 "needed": launch_contract_needed(b)}
+    values["collateral_location"] = b.collateral_location
     return values
 
 
@@ -153,6 +214,18 @@ def sub_scores(b: Borrower):
         "score": structure_score(b),
         "missing": b.spv is None or b.step_in_rights is None,
     }
+
+    # Launch contract and collateral location: their own rules (see the functions above).
+    score, is_missing = launch_contract_score(b)
+    if is_missing:
+        missing.append("launch_agreement_signed")
+    results["launch_contract"] = {"value": values["launch_contract"], "score": score, "missing": is_missing}
+
+    score, is_missing = collateral_location_score(b)
+    if is_missing:
+        missing.append("collateral_location")
+    results["collateral_location"] = {"value": values["collateral_location"], "score": score,
+                                      "missing": is_missing}
 
     return results, missing
 
@@ -265,6 +338,10 @@ def red_flags(b: Borrower, values, missing):
         flags.append("No SPV")
     if b.step_in_rights is False:
         flags.append("No step-in rights")
+    if launch_contract_needed(b) and b.launch_agreement_signed is False:
+        flags.append("No signed launch services agreement")
+    if b.collateral_location == "on-orbit" and not recovery_protected(b):
+        flags.append("Collateral is in orbit without SPV and step-in rights: hard to recover")
     if missing:
         flags.append("Missing data: " + ", ".join(missing))
     return flags

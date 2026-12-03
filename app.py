@@ -146,7 +146,7 @@ try:
     # ----- 3. Evidence -----
     rows = [{"field": f,
              "value": value_to_text(f, item["value"]),
-             "status": "MISSING" if item["method"] == "missing" else "",
+             "status": {"missing": "MISSING", "not applicable": "n/a"}.get(item["method"], ""),
              "quote": item["quote"] or "",
              "document": item["document"] or "",
              "method": item["method"]}
@@ -183,6 +183,8 @@ try:
 
     if result["audit_trail"]["manual_edits"]:
         st.info("Manual overrides: " + ", ".join(sorted(result["audit_trail"]["manual_edits"])))
+    if evidence.get("not_applicable_fields"):
+        st.caption("Not applicable for this borrower: " + ", ".join(evidence["not_applicable_fields"]))
     if evidence["missing_fields"]:
         st.warning("Missing from the documents: " + ", ".join(evidence["missing_fields"])
                    + ". Each is scored as medium-high risk until supplied.")
@@ -196,6 +198,20 @@ try:
         c1.metric("Risk score (0-100, higher = riskier)", "{:.1f}".format(score["total"]))
         c2.metric("Grade", score["grade"])
         c3.metric("Decision", score["decision"])
+
+        def shown(field, value):
+            """Field value for display, or why it is empty."""
+            if value is not None:
+                return value
+            return "not applicable" if evidence["fields"][field]["method"] == "not applicable" else "not found"
+
+        agreement = evidence["fields"]["launch_agreement_signed"]["value"]
+        l1, l2, l3 = st.columns(3)
+        l1.metric("Launch provider", shown("launch_provider", evidence["fields"]["launch_provider"]["value"]))
+        l2.metric("Launch services agreement",
+                  shown("launch_agreement_signed", {True: "signed", False: "not signed"}.get(agreement)))
+        l3.metric("Collateral location", shown("collateral_location",
+                                               evidence["fields"]["collateral_location"]["value"]))
         for o in score["overrides"]:
             st.warning("Override: " + o)
         left, right = st.columns(2)

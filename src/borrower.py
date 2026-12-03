@@ -32,11 +32,14 @@ class Borrower:
     collateral_value: Optional[float] = None    # value of the assets pledged as security
     useful_life_years: Optional[float] = None   # how long the asset (e.g. satellite) is expected to work
     tenor_years: Optional[float] = None         # length of the loan in years
+    collateral_location: Optional[str] = None   # "ground" | "on-orbit" | "mixed"
 
     # --- Technical / operational ---
     uptime_pct: Optional[float] = None          # % of time the asset is working
     insurance_pct: Optional[float] = None       # % of asset value that is insured
     launch_status: Optional[str] = None         # "operational" | "proven" | "emerging" | "unproven"
+    launch_provider: Optional[str] = None       # e.g. "SpaceX Falcon 9" (display and memo only, not scored)
+    launch_agreement_signed: Optional[bool] = None  # is a launch services agreement signed?
     license: Optional[str] = None               # "granted" | "pending" | "not filed"
 
     # --- Structure ---

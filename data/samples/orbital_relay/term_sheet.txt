@@ -6,7 +6,8 @@ Borrower: Orbital Relay SPV LLC, a wholly owned subsidiary of Orbital Relay Corp
 Lender: Space Finance Company
 Facility Amount: US$58.0 million
 Tenor: 7 years
-Security: First-priority lien over the six relay satellites, their spares and associated ground equipment.
+Security: First-priority lien over the six relay satellites and their spare parts.
+Collateral Location: The pledged collateral is in orbit, so recovery relies on control of the borrower SPV.
 Structure: The satellites are held in Orbital Relay SPV LLC, a bankruptcy-remote special purpose entity.
 Step-In: The lender has step-in rights to appoint a replacement operator following an event of default.
 Debt Service: Annual debt service, including the proposed facility, is projected at $15.0 million.

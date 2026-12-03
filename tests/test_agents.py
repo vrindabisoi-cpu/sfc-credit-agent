@@ -114,14 +114,15 @@ def test_audit_trail_records_every_agent_step():
         assert entry["input_document_hashes"] == hashes
         assert entry["config_version"] == result["config_version"]
         assert entry["timestamp"].endswith("+00:00")
-    assert trail["entries"][1]["summary"] == "19/19 fields found, 0 conflicts, LLM off"
+    # Groundlink has ground collateral, so the two launch-contract fields are not applicable.
+    assert trail["entries"][1]["summary"] == "20/20 fields found (2 not applicable), 0 conflicts, LLM off"
     assert trail["run_id"] == result["run_id"]
     json.dumps(result)
 
 
 def test_missing_field_shows_in_collector_summary():
     trail = run("nebula_launchworks", WEAK)["audit_trail"]
-    assert trail["entries"][1]["summary"].startswith("18/19 fields found")
+    assert trail["entries"][1]["summary"].startswith("21/22 fields found (0 not applicable)")
 
 
 def test_agents_can_run_one_by_one():
@@ -210,6 +211,6 @@ def test_prompt_version_change_asks_again(monkeypatch):
     run("groundlink_stations", MIDDLE, use_llm=True, client=client)
     run("groundlink_stations", MIDDLE, use_llm=True, client=client)
     assert client.calls == 1                       # same version: cached
-    monkeypatch.setitem(extract.CONFIG, "prompt_version", "extract-v2")
+    monkeypatch.setitem(extract.CONFIG, "prompt_version", extract.CONFIG["prompt_version"] + "-changed")
     run("groundlink_stations", MIDDLE, use_llm=True, client=client)
     assert client.calls == 2                       # new version: asked again

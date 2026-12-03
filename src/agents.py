@@ -121,9 +121,11 @@ class CollectorAgent:
             llm = "on (cached answer reused)"
         else:
             llm = "on"
-        found = len(FIELD_NAMES) - len(evidence["missing_fields"])
-        log.add(self.name, "extract fields", "{}/{} fields found, {} conflicts, LLM {}".format(
-            found, len(FIELD_NAMES), len(evidence["conflicts"]), llm))
+        not_applicable = len(evidence["not_applicable_fields"])
+        needed = len(FIELD_NAMES) - not_applicable
+        found = needed - len(evidence["missing_fields"])
+        log.add(self.name, "extract fields", "{}/{} fields found ({} not applicable), {} conflicts, LLM {}".format(
+            found, needed, not_applicable, len(evidence["conflicts"]), llm))
         return evidence
 
 
