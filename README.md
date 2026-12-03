@@ -20,7 +20,7 @@ pytest                     # run the tests (no network needed)
 streamlit run app.py       # start the demo at http://localhost:8501
 ```
 
-**Real companies (SEC data).** The SEC requires a contact email in every request. Set it in
+**Public companies (SEC data).** The SEC requires a contact email in every request. Set it in
 your shell when you run the app. Don't put it in a file.
 
 ```bash

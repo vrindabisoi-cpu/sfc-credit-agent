@@ -1,0 +1,22 @@
+# Look and feel for the demo app: neutral, navy accent, no Streamlit toolbar clutter.
+[theme]
+base = "light"
+primaryColor = "#1f3a5f"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f5f6f8"
+textColor = "#1a1d23"
+linkColor = "#1f5fa8"
+borderColor = "#e2e5ea"
+showWidgetBorder = true
+baseRadius = "small"
+font = "sans serif"
+
+[theme.sidebar]
+backgroundColor = "#f7f8fa"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false

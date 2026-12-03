@@ -4,6 +4,7 @@ Run with:  streamlit run app.py
 
 This file only does screen layout. The work is done by the three agents in
 src/agents.py (Collector -> Analyst -> Underwriter) through run_pipeline().
+Colours and fonts are set in .streamlit/config.toml.
 """
 
 import json
@@ -29,9 +30,33 @@ SAMPLES = {
     WEAK.name: "nebula_launchworks",
     MIDDLE.name: "groundlink_stations",
 }
+SAMPLE_OPTION = "Sample borrower"
+REAL_OPTION = "Public company"
+UPLOAD_OPTION = "Upload documents"
 FOOTER = ("Prototype for testing the pipeline; not a lending decision. Sample borrowers are fictional. "
           "Real-company loan terms are synthetic, not real transactions.")
-REAL_OPTION = "Real companies (SEC data + synthetic loan terms)"
+
+# How each extraction method is shown in the evidence table.
+METHOD_LABELS = {
+    "rules": "Document",
+    "llm": "Document (AI-assisted)",
+    "sec_xbrl": "SEC filing",
+    "calculated": "SEC filing (calculated)",
+    "manual": "Manual override",
+    "missing": "Missing",
+    "not applicable": "Not applicable",
+}
+
+# A little CSS for spacing only; everything else comes from the theme.
+CSS = """
+<style>
+.block-container {padding-top: 2.2rem; max-width: 1280px;}
+h1 {font-size: 2.1rem !important; padding-bottom: 0.2rem !important;}
+[data-testid="stMetricValue"] {font-size: 1.55rem;}
+.eyebrow {font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280;
+          margin-bottom: -0.6rem;}
+</style>
+"""
 
 
 # ---------------------------------------------------------------------
@@ -47,7 +72,35 @@ def rate(x):
     return "n/a" if x is None else "{:.2f}%".format(x)
 
 
-@st.cache_data(show_spinner="Agents are reading, analysing and writing...")
+def shown_value(field, value):
+    """Evidence value for the table: numbers to one decimal place (828.66 -> 828.7)."""
+    if isinstance(value, float):
+        return "{:.1f}".format(value)
+    return value_to_text(field, value)
+
+
+def memo_for_screen(text):
+    """Smaller memo headings on screen (the downloaded file keeps its own headings)."""
+    lines = []
+    for line in text.splitlines():
+        if line.startswith("## "):
+            line = "#### " + line[3:]
+        elif line.startswith("# "):
+            line = "### " + line[2:]
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def capitalized(value):
+    return value[:1].upper() + value[1:] if isinstance(value, str) else value
+
+
+def table(rows, **kwargs):
+    """A plain read-only table without the index column."""
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", **kwargs)
+
+
+@st.cache_data(show_spinner="Running the credit analysis...")
 def cached_pipeline(name, files, ticker, weights_items, base_rate, writer, edits_items):
     """Run the three agents on (file name, bytes) pairs. Cached, so the same inputs
     return the same run (same run_id and log) without redoing the work.
@@ -76,29 +129,29 @@ def sample_files(folder, base=SAMPLE_DIR):
 # Page
 # ---------------------------------------------------------------------
 
-st.set_page_config(page_title="SFC Credit Agent", layout="wide")
-st.title("SFC Credit Agent (MVP)")
-st.write("Reads borrower documents, traces every figure to its source, scores risk, "
-         "stress-tests, prices the loan and drafts the credit memo.")
+st.set_page_config(page_title="SFC Credit Analysis", layout="wide")
+st.markdown(CSS, unsafe_allow_html=True)
+st.markdown('<p class="eyebrow">Space Finance Company &middot; Credit analysis</p>', unsafe_allow_html=True)
 
 # ----- Sidebar -----
 with st.sidebar:
-    st.header("Borrower")
-    source = st.radio("Documents", ["Sample borrower", REAL_OPTION, "Upload files"], key="source")
+    st.subheader("Borrower")
+    source = st.radio("Source", [SAMPLE_OPTION, REAL_OPTION, UPLOAD_OPTION], key="source",
+                      label_visibility="collapsed")
     sample_name = ticker = uploads = upload_name = None
-    if source == "Sample borrower":
-        sample_name = st.selectbox("Sample", list(SAMPLES), key="sample")
+    if source == SAMPLE_OPTION:
+        sample_name = st.selectbox("Sample", list(SAMPLES), key="sample",
+                                   format_func=lambda n: n.replace(" (fictional)", ""))
     elif source == REAL_OPTION:
         ticker = st.selectbox("Ticker", TICKERS, key="ticker")
-        st.caption("Company figures: latest 10-K on sec.gov (XBRL). Loan terms: SYNTHETIC documents "
-                   "in data/real/, for testing only.")
+        st.caption("Company figures from the latest 10-K on sec.gov. Loan terms are synthetic.")
     else:
         upload_name = st.text_input("Borrower name", key="upload_name")
         uploads = st.file_uploader("PDF, HTML or TXT files", type=["pdf", "html", "htm", "txt"],
                                    accept_multiple_files=True, key="uploads")
 
-    if st.button("Run agents", type="primary", width="stretch"):
-        if source == "Sample borrower":
+    if st.button("Run analysis", type="primary", width="stretch"):
+        if source == SAMPLE_OPTION:
             st.session_state["job"] = {"name": sample_name, "files": sample_files(SAMPLES[sample_name])}
         elif source == REAL_OPTION:
             st.session_state["job"] = {"name": ticker, "ticker": ticker,
@@ -109,22 +162,25 @@ with st.sidebar:
             st.session_state["job"] = {"name": upload_name.strip(),
                                        "files": tuple((u.name, u.getvalue()) for u in uploads)}
 
-    st.header("Category weights")
-    defaults = SCORING_CONFIG["weights"]
-    weights = {c: st.slider(c.capitalize(), 0, 50, int(w), key="w_" + c) for c, w in defaults.items()}
-    st.header("Pricing")
-    base_rate = st.number_input("Base rate (%)", min_value=0.0, max_value=20.0, value=4.30,
-                                step=0.05, format="%.2f", key="base_rate")
-    writer = "template"
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        st.header("Memo")
-        if st.toggle("Draft memo with Claude", key="use_llm",
-                     help="Falls back to the template on any problem. Answers are cached, so re-runs match."):
-            writer = "llm"
+    st.divider()
+    with st.expander("Model settings"):
+        st.caption("Category weights")
+        defaults = SCORING_CONFIG["weights"]
+        weights = {c: st.slider(c.capitalize(), 0, 50, int(w), key="w_" + c) for c, w in defaults.items()}
+        base_rate = st.number_input("Base rate (%)", min_value=0.0, max_value=20.0, value=4.30,
+                                    step=0.05, format="%.2f", key="base_rate")
+        writer = "template"
+        if os.environ.get("ANTHROPIC_API_KEY"):
+            if st.toggle("Draft memo with Claude", key="use_llm",
+                         help="Falls back to the template on any problem. Answers are cached, so re-runs match."):
+                writer = "llm"
 
 job = st.session_state.get("job")
 if job is None:
-    st.info("Choose a sample borrower or upload documents in the sidebar, then click **Run agents**.")
+    st.title("Credit analysis")
+    st.write("Reads borrower documents, traces every figure to its source, scores risk, "
+             "stress-tests, prices the loan and drafts the credit memo.")
+    st.info("Choose a borrower in the sidebar, then click **Run analysis**.")
     st.caption(FOOTER)
     st.stop()
 
@@ -139,200 +195,229 @@ try:
     base_result = cached_pipeline(*settings, ())
     base_evidence = base_result["evidence"]
     borrower_name = base_evidence["borrower"]
-
-    st.subheader(borrower_name)
     sec_info = base_evidence.get("sec")
+
+    # ----- Header -----
+    st.title(borrower_name)
     if sec_info:
         filing = sec_info["filing"]
-        st.markdown("Company-level figures from the [{} 10-K FY{}]({}) (filed {}, accession {}) via SEC "
-                    "XBRL. Loan terms come from **synthetic** documents: not a real transaction.".format(
-                        sec_info["ticker"], filing["fiscal_year"], filing["url"], filing["filed"],
-                        filing["accession"]))
-    run_info = st.empty()   # run_id and config_version, filled in once edits are known
+        st.markdown("Company figures from the [{} 10-K FY{}]({}), filed {}. Loan terms are synthetic, "
+                    "not a real transaction.".format(sec_info["ticker"], filing["fiscal_year"], filing["url"],
+                                                     filing["filed"]))
+    else:
+        st.markdown("Fictional sample borrower · {} source documents".format(len(base_evidence["documents"])))
 
-    # ----- 1. Documents -----
-    st.header("1. Documents")
-    st.dataframe(
-        pd.DataFrame([{"Document": d["name"], "Characters": "{:,}".format(d["characters"]),
-                       "SHA-256": d["sha256"][:12] + "…", "Link": d.get("url", "")}
-                      for d in base_evidence["documents"]]),
-        hide_index=True, width="stretch")
-    if base_evidence.get("llm_error"):
-        st.caption("LLM extraction was skipped ({}); rule-based values shown.".format(base_evidence["llm_error"]))
+    # The headline numbers and overview depend on edits made in the Evidence tab, so
+    # reserve their places now and fill them in once the edited result is known.
+    kpi_area = st.container()
+    notice_area = st.container()
+    tab_overview, tab_evidence, tab_stress, tab_pricing, tab_memo, tab_audit = st.tabs(
+        ["Overview", "Evidence", "Stress test", "Pricing", "Credit memo", "Audit trail"])
 
-    # ----- 2. Risk score -----
-    # The score depends on edits made in section 3 below, so we reserve this spot
-    # now and fill it in once the edited values are known.
-    st.header("2. Risk score")
-    placeholder_score = st.empty()
+    # ----- Evidence (first in code: edits here change everything else) -----
+    with tab_evidence:
+        rows = [{"field": f,
+                 "variable": label(f),
+                 "value": shown_value(f, item["value"]),
+                 "source": METHOD_LABELS.get(item["method"], item["method"]),
+                 "quote": item["quote"] or "",
+                 "document": item["document"] or "",
+                 # Only SEC values have these: the XBRL tag, filing date and a link to the filing.
+                 "xbrl_tag": item.get("tag", ""),
+                 "filed": item.get("filed", ""),
+                 "link": item.get("url", "")}
+                for f, item in base_evidence["fields"].items()]
+        columns = ["variable", "value", "source", "quote", "document"]
+        if sec_info:
+            columns += ["xbrl_tag", "filed", "link"]
+        # A new key per set of documents, so edits don't carry over to the next borrower.
+        editor_key = "editor_" + "_".join(d["sha256"][:8] for d in base_evidence["documents"])
 
-    # ----- 3. Evidence -----
-    rows = [{"field": f,
-             "value": value_to_text(f, item["value"]),
-             "status": {"missing": "MISSING", "not applicable": "n/a"}.get(item["method"], ""),
-             "quote": item["quote"] or "",
-             "document": item["document"] or "",
-             "method": item["method"],
-             # Only SEC values have these: the XBRL tag, filing date and a link to the filing.
-             "xbrl_tag": item.get("tag", ""),
-             "filed": item.get("filed", ""),
-             "link": item.get("url", "")}
-            for f, item in base_evidence["fields"].items()]
-    # A new key per set of documents, so edits don't carry over to the next borrower.
-    editor_key = "editor_" + "_".join(d["sha256"][:8] for d in base_evidence["documents"])
+        st.caption("Every value with the quote and document it came from. Edit a value to override it; "
+                   "the change is logged and all results update. Money in US$ millions.")
+        edited_df = st.data_editor(
+            pd.DataFrame(rows), key=editor_key, hide_index=True, width="stretch", height=600,
+            column_order=columns,
+            disabled=["field", "variable", "source", "quote", "document", "xbrl_tag", "filed", "link"],
+            column_config={
+                "variable": st.column_config.TextColumn("Variable", width=230),
+                "value": st.column_config.TextColumn("Value", width="small"),
+                "source": st.column_config.TextColumn("Source", width=165),
+                "quote": st.column_config.TextColumn("Quote", width="large"),
+                "document": st.column_config.TextColumn("Document", width="medium"),
+                "xbrl_tag": st.column_config.TextColumn("XBRL tag", width="medium"),
+                "filed": st.column_config.TextColumn("Filed", width="small"),
+                "link": st.column_config.LinkColumn("Filing", display_text="View", width="small"),
+            })
 
-    st.header("3. Evidence")
-    st.caption("Edit a value to override it: it is marked **manual**, logged in the run log, and every "
-               "section recalculates. Money in US$ millions, percentages as numbers, yes/no for SPV "
-               "and step-in rights.")
-    edited_df = st.data_editor(
-        pd.DataFrame(rows), key=editor_key, hide_index=True, width="stretch",
-        disabled=["field", "status", "quote", "document", "method", "xbrl_tag", "filed", "link"],
-        column_config={
-            "field": st.column_config.TextColumn("Field", width="medium"),
-            "value": st.column_config.TextColumn("Value (editable)", width="small"),
-            "status": st.column_config.TextColumn("Status", width="small"),
-            "quote": st.column_config.TextColumn("Source quote", width="large"),
-            "document": st.column_config.TextColumn("Document", width="medium"),
-            "method": st.column_config.TextColumn("Method", width="small"),
-            "xbrl_tag": st.column_config.TextColumn("XBRL tag", width="medium"),
-            "filed": st.column_config.TextColumn("Filed", width="small"),
-            "link": st.column_config.LinkColumn("Filing", display_text="sec.gov", width="small"),
-        })
-    if sec_info:
-        st.caption("Method **sec_xbrl** = value read from the 10-K's XBRL data; **calculated** = worked out "
-                   "from XBRL tags (see the quote). Values in US$ millions.")
-
-    edits = changed_values(base_evidence, dict(zip(edited_df["field"], edited_df["value"])))
+    # Only rows whose text was changed from what the table showed count as edits.
+    shown_text = {r["field"]: r["value"] for r in rows}
+    edits = changed_values(base_evidence, {f: t for f, t in zip(edited_df["field"], edited_df["value"])
+                                           if t != shown_text[f]})
     result = base_result
+    edit_error = None
     if edits:
         try:
             result = cached_pipeline(*settings, tuple(sorted(edits.items())))
         except ValueError as error:
-            st.error("Edit not applied: {}.".format(error))
+            edit_error = "Edit not applied: {}.".format(error)
 
     evidence, analysis = result["evidence"], result["analysis"]
-    score, pricing = analysis["score"], analysis["pricing"]
+    score, pricing, m = analysis["score"], analysis["pricing"], analysis["metrics"]
+    fields_ = evidence["fields"]
 
-    if result["audit_trail"]["manual_edits"]:
-        st.info("Manual overrides: " + ", ".join(sorted(result["audit_trail"]["manual_edits"])))
-    if evidence.get("not_applicable_fields"):
-        st.caption("Not applicable for this borrower: " + ", ".join(label(f) for f in evidence["not_applicable_fields"]))
-    if evidence["missing_fields"]:
-        st.warning("Missing data: " + ", ".join(label(f) for f in evidence["missing_fields"])
-                   + ". Each is scored as medium-high risk until supplied.")
+    with tab_evidence:
+        if edit_error:
+            st.error(edit_error)
+        if result["audit_trail"]["manual_edits"]:
+            st.caption("Manual overrides: " + ", ".join(label(f) for f in sorted(result["audit_trail"]["manual_edits"])))
+        with st.expander("Source documents"):
+            table([{"Document": d["name"], "Characters": "{:,}".format(d["characters"]),
+                    "SHA-256": d["sha256"][:16] + "…", "Link": d.get("url", "")}
+                   for d in evidence["documents"]],
+                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="View")})
 
-    run_info.caption("Run ID `{}` · Config version `{}` · same documents and settings always give "
-                     "the same run ID and result".format(result["run_id"], result["config_version"]))
+    # ----- Headline numbers -----
+    with kpi_area:
+        k1, k2, k3, k4, k5 = st.columns([1, 0.7, 1.8, 1, 1])
+        k1.metric("Risk score", "{:.1f}".format(score["total"]), border=True,
+                  help="0 to 100; higher means riskier.")
+        k2.metric("Grade", score["grade"], border=True)
+        k3.metric("Decision", score["decision"], border=True)
+        k4.metric("All-in rate", rate(pricing["all_in_rate_pct"]), border=True)
+        k5.metric("Max loan", money(pricing["max_loan"]), border=True,
+                  help="Requested: {}".format(money(pricing["loan"])))
 
-    # Fill in section 2 now that the score is known.
-    with placeholder_score.container():
-        c1, c2, c3 = st.columns([1, 1, 2])
-        c1.metric("Risk score (0-100, higher = riskier)", "{:.1f}".format(score["total"]))
-        c2.metric("Grade", score["grade"])
-        c3.metric("Decision", score["decision"])
-
-        def shown(field, value):
-            """Field value for display, or why it is empty."""
-            if value is not None:
-                return value
-            return "not applicable" if evidence["fields"][field]["method"] == "not applicable" else "not found"
-
-        agreement = evidence["fields"]["launch_agreement_signed"]["value"]
-        l1, l2, l3 = st.columns(3)
-        l1.metric("Launch provider", shown("launch_provider", evidence["fields"]["launch_provider"]["value"]))
-        l2.metric("Launch services agreement",
-                  shown("launch_agreement_signed", {True: "signed", False: "not signed"}.get(agreement)))
-        l3.metric("Collateral location", shown("collateral_location",
-                                               evidence["fields"]["collateral_location"]["value"]))
+    with notice_area:
         for o in score["overrides"]:
-            st.warning("Override: " + o)
-        left, right = st.columns(2)
+            st.warning(md("**Override:** " + o + "."))
+
+    # ----- Overview -----
+    with tab_overview:
+        left, right = st.columns([1.1, 1], gap="large")
         with left:
-            st.markdown("**Category scores**")
-            for cat, value in score["categories"].items():
-                st.progress(min(value, 100) / 100, text="{}: {:.1f}  (weight {})".format(
-                    cat.capitalize(), value, score["weights"][cat]))
+            st.markdown("**Risk by category**")
+            table([{"Category": c.capitalize(), "Weight": score["weights"][c], "Score": min(v, 100)}
+                   for c, v in score["categories"].items()],
+                  column_config={"Score": st.column_config.ProgressColumn(
+                      "Score (0-100)", min_value=0, max_value=100, format="%.1f")})
+            st.markdown("**Key ratios**")
+            table([
+                {"Measure": "DSCR", "Value": ratio(m["dscr"])},
+                {"Measure": "Runway", "Value": months(m["runway_months"])},
+                {"Measure": "Loan-to-value", "Value": pct(m["ltv_pct"])},
+                {"Measure": "Debt due in 24 months / cash", "Value": ratio(m["maturities_vs_cash"])},
+                {"Measure": "Backlog / loan", "Value": ratio(m["backlog_cover"])},
+                {"Measure": "Useful life beyond tenor", "Value": "n/a" if m["life_buffer"] is None
+                 else "{:g} years".format(m["life_buffer"])},
+            ])
         with right:
-            st.markdown("**Red flags**")
+            st.markdown("**Findings**")
             if score["flags"]:
-                for flag in score["flags"]:
-                    st.markdown("- " + md(flag))
+                st.markdown("\n".join("- " + md(flag) for flag in score["flags"]))
             else:
-                st.markdown("None")
+                st.markdown("No red flags.")
 
-    # ----- 4. Stress test -----
-    st.header("4. Stress test")
-    stress_rows = [{"Scenario": r["scenario"], "Score": "{:.1f}".format(r["total"]), "Grade": r["grade"],
-                    "Decision": r["decision"], "DSCR": ratio(r["dscr"]),
-                    "Runway": months(r["runway_months"]), "LTV": pct(r["ltv_pct"])}
-                   for r in analysis["stress"]]
-    st.dataframe(pd.DataFrame(stress_rows), hide_index=True, width="stretch")
+            def shown(field, value):
+                """Field value for display, or why it is empty."""
+                if value is not None:
+                    return capitalized(value)
+                return "Not applicable" if fields_[field]["method"] == "not applicable" else "Not found"
 
-    st.markdown("**Custom scenario** (what-if; not part of the logged run)")
-    s1, s2, s3, s4, s5 = st.columns(5)
-    custom = Scenario(
-        "Custom",
-        revenue_drop_pct=s1.slider("Revenue drop (%)", 0, 80, 20, key="c_drop"),
-        extra_costs=s2.slider("Extra costs ($M/yr)", 0, 30, 5, key="c_costs"),
-        payment_delay_months=s3.slider("Payment delay (months)", 0, 24, 6, key="c_delay"),
-        outage_months=s4.slider("Outage (months)", 0, 12, 0, key="c_outage"),
-        collateral_haircut_pct=s5.slider("Collateral haircut (%)", 0, 80, 15, key="c_haircut"),
-    )
-    r = run_stress_tests(borrower_from_evidence(evidence), [custom], weights)[0]
-    k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Score", "{:.1f}".format(r["total"]), "{:+.1f} vs base".format(r["total"] - score["total"]),
-              delta_color="inverse")
-    k2.metric("Decision", r["decision"])
-    k3.metric("DSCR", ratio(r["dscr"]))
-    k4.metric("Runway", months(r["runway_months"]))
-    k5.metric("LTV", pct(r["ltv_pct"]))
+            agreement = {True: "Signed", False: "Not signed"}.get(fields_["launch_agreement_signed"]["value"])
+            st.markdown("**Asset and structure**")
+            table([
+                {"Item": "Collateral location", "Value": shown("collateral_location", fields_["collateral_location"]["value"])},
+                {"Item": "Launch status", "Value": shown("launch_status", fields_["launch_status"]["value"])},
+                {"Item": "Launch provider", "Value": shown("launch_provider", fields_["launch_provider"]["value"])},
+                {"Item": "Launch services agreement", "Value": shown("launch_agreement_signed", agreement)},
+                {"Item": "License", "Value": shown("license", fields_["license"]["value"])},
+                {"Item": "SPV", "Value": shown("spv", {True: "Yes", False: "No"}.get(fields_["spv"]["value"]))},
+                {"Item": "Lender step-in rights", "Value": shown(
+                    "step_in_rights", {True: "Yes", False: "No"}.get(fields_["step_in_rights"]["value"]))},
+            ])
+            if evidence["missing_fields"]:
+                st.caption("Missing data (scored as medium-high risk until supplied): "
+                           + ", ".join(label(f) for f in evidence["missing_fields"]) + ".")
 
-    # ----- 5. Pricing -----
-    st.header("5. Pricing")
-    p1, p2, p3, p4 = st.columns(4)
-    p1.metric("All-in rate", rate(pricing["all_in_rate_pct"]))
-    p2.metric("Spread", "n/a" if pricing["spread_bp"] is None else "{:.0f} bp".format(pricing["spread_bp"]))
-    p3.metric("Annual interest", money(pricing["annual_interest"]))
-    p4.metric("Platform fee (per year)", "n/a" if pricing["platform_fee"] is None
-              else "${:.3f}M".format(pricing["platform_fee"]))
-    q1, q2, q3, q4 = st.columns(4)
-    q1.metric("Advance rate", pct(pricing["advance_rate_pct"]))
-    q2.metric("Max loan", money(pricing["max_loan"]))
-    q3.metric("Requested loan", money(pricing["loan"]))
-    q4.metric("Requested vs max", pct(pricing["requested_vs_max_pct"]))
-    if pricing["over_max"]:
-        st.warning(md("Requested loan of {} is above the maximum of {}: reduce the loan or add collateral.".format(
-            money(pricing["loan"]), money(pricing["max_loan"]))))
+    # ----- Stress test -----
+    with tab_stress:
+        table([{"Scenario": r["scenario"], "Score": "{:.1f}".format(r["total"]), "Grade": r["grade"],
+                "Decision": r["decision"], "DSCR": ratio(r["dscr"]),
+                "Runway": months(r["runway_months"]), "LTV": pct(r["ltv_pct"])}
+               for r in analysis["stress"]])
+        st.caption(md("Downside: revenue -20%, costs +$5M, 6-month delay, collateral -15%. "
+                      "Severe: revenue -40%, costs +$10M, 12-month delay, 3-month outage, collateral -35%."))
 
-    st.markdown("**Under stress**")
-    st.dataframe(pd.DataFrame([{
-        "Scenario": x["scenario"], "Score": "{:.1f}".format(x["total"]), "Decision": x["decision"],
-        "All-in rate": rate(x["pricing"]["all_in_rate_pct"]), "Max loan": money(x["pricing"]["max_loan"]),
-        "Over max": {True: "Yes", False: "No", None: "n/a"}[x["pricing"]["over_max"]],
-    } for x in analysis["pricing_under_stress"]]), hide_index=True, width="stretch")
+        st.markdown("**What-if scenario**")
+        st.caption("Not part of the logged run.")
+        s1, s2, s3, s4, s5 = st.columns(5)
+        custom = Scenario(
+            "Custom",
+            revenue_drop_pct=s1.slider("Revenue drop (%)", 0, 80, 20, key="c_drop"),
+            extra_costs=s2.slider("Extra costs ($M/yr)", 0, 30, 5, key="c_costs"),
+            payment_delay_months=s3.slider("Payment delay (months)", 0, 24, 6, key="c_delay"),
+            outage_months=s4.slider("Outage (months)", 0, 12, 0, key="c_outage"),
+            collateral_haircut_pct=s5.slider("Collateral haircut (%)", 0, 80, 15, key="c_haircut"),
+        )
+        r = run_stress_tests(borrower_from_evidence(evidence), [custom], weights)[0]
+        c1, c2, c3, c4, c5 = st.columns([1, 1.8, 1, 1, 1])
+        c1.metric("Scenario score", "{:.1f}".format(r["total"]),
+                  "{:+.1f} vs base".format(r["total"] - score["total"]), delta_color="inverse", border=True)
+        c2.metric("Scenario decision", r["decision"], border=True)
+        c3.metric("DSCR", ratio(r["dscr"]), border=True)
+        c4.metric("Runway", months(r["runway_months"]), border=True)
+        c5.metric("LTV", pct(r["ltv_pct"]), border=True)
 
-    # ----- 6. Credit memo -----
-    st.header("6. Credit memo")
-    st.caption("Written by: {}".format("Claude" if result["memo_writer"] == "llm" else "template"))
-    with st.container(border=True):
-        st.markdown(md(result["memo"]))
-    slug = file_slug(borrower_name)
-    d1, d2, _ = st.columns([1, 1, 3])
-    d1.download_button("Download memo (.md)", result["memo"], file_name=slug + "_memo.md",
-                       mime="text/markdown")
-    d2.download_button("Download credit file (.json)", json.dumps(result["credit_file"], indent=2),
-                       file_name=slug + "_credit_file.json", mime="application/json")
+    # ----- Pricing -----
+    with tab_pricing:
+        left, right = st.columns([1, 1.4], gap="large")
+        with left:
+            st.markdown("**Indicative terms**")
+            table([
+                {"Item": "Base rate", "Value": rate(pricing["base_rate_pct"])},
+                {"Item": "Spread", "Value": "n/a" if pricing["spread_bp"] is None
+                 else "{:.0f} bp".format(pricing["spread_bp"])},
+                {"Item": "All-in rate", "Value": rate(pricing["all_in_rate_pct"])},
+                {"Item": "Annual interest", "Value": money(pricing["annual_interest"])},
+                {"Item": "Platform fee (per year)", "Value": "n/a" if pricing["platform_fee"] is None
+                 else "${:.3f}M".format(pricing["platform_fee"])},
+                {"Item": "Advance rate", "Value": pct(pricing["advance_rate_pct"])},
+                {"Item": "Maximum loan", "Value": money(pricing["max_loan"])},
+                {"Item": "Requested loan", "Value": money(pricing["loan"])},
+                {"Item": "Requested / maximum", "Value": pct(pricing["requested_vs_max_pct"])},
+            ])
+            if pricing["over_max"]:
+                st.caption(md("The requested loan is above the maximum advance: reduce it to {} or add "
+                              "collateral.".format(money(pricing["max_loan"]))))
+        with right:
+            st.markdown("**Under stress**")
+            table([{"Scenario": x["scenario"], "Score": "{:.1f}".format(x["total"]), "Decision": x["decision"],
+                    "All-in rate": rate(x["pricing"]["all_in_rate_pct"]), "Max loan": money(x["pricing"]["max_loan"]),
+                    "Over max": {True: "Yes", False: "No", None: "n/a"}[x["pricing"]["over_max"]]}
+                   for x in analysis["pricing_under_stress"]])
 
-    # ----- 7. Agent run log -----
-    st.header("7. Agent run log")
-    trail = result["audit_trail"]
-    st.caption("Run ID `{}` · Config version `{}` · Input documents: {}".format(
-        trail["run_id"], trail["config_version"],
-        ", ".join("`{}…`".format(h[:12]) for h in trail["document_hashes"])))
-    st.dataframe(pd.DataFrame([{
-        "Agent": e["agent"], "Step": e["step"], "Time (UTC)": e["timestamp"][11:19], "Summary": e["summary"],
-    } for e in trail["entries"]]), hide_index=True, width="stretch")
+    # ----- Credit memo -----
+    with tab_memo:
+        slug = file_slug(borrower_name)
+        d1, d2, _ = st.columns([1.2, 1.5, 3])
+        d1.download_button("Download memo (.md)", result["memo"], file_name=slug + "_memo.md",
+                           mime="text/markdown", width="stretch")
+        d2.download_button("Download credit file (.json)", json.dumps(result["credit_file"], indent=2),
+                           file_name=slug + "_credit_file.json", mime="application/json", width="stretch")
+        with st.container(border=True):
+            st.markdown(md(memo_for_screen(result["memo"])))
+        st.caption("Drafted by {}.".format("Claude" if result["memo_writer"] == "llm" else "the template writer"))
+
+    # ----- Audit trail -----
+    with tab_audit:
+        trail = result["audit_trail"]
+        st.caption("Run ID `{}` · Config version `{}` · The same documents and settings always give the "
+                   "same run ID and the same result.".format(trail["run_id"], trail["config_version"]))
+        table([{"Agent": e["agent"], "Step": e["step"], "Time (UTC)": e["timestamp"][11:19],
+                "Summary": e["summary"]} for e in trail["entries"]])
+        with st.expander("Input fingerprints (SHA-256)"):
+            table([{"Input": d["name"], "SHA-256": d["sha256"]} for d in evidence["documents"]])
 
 except SecError as error:
     st.error("Could not load SEC data for {}: {}".format(job.get("ticker"), error))
