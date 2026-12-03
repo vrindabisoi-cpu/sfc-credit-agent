@@ -1,0 +1,48 @@
+"""The Borrower record: every credit variable for one space company.
+
+All money amounts are in US$ millions.
+Any field can be None, which means "we could not find this in the documents".
+"""
+
+from dataclasses import dataclass, asdict
+from typing import Optional
+
+
+@dataclass
+class Borrower:
+    name: str
+
+    # --- Liquidity ---
+    cash: Optional[float] = None                # cash on hand
+    annual_burn: Optional[float] = None         # cash burned per year (0 if the company makes cash)
+
+    # --- Debt service ---
+    cfads: Optional[float] = None               # cash flow available for debt service, per year
+    debt_service: Optional[float] = None        # annual interest + principal, including the proposed loan
+    debt_maturing_24m: Optional[float] = None   # debt that comes due in the next 24 months
+
+    # --- Revenue quality ---
+    revenue: Optional[float] = None             # annual revenue
+    backlog: Optional[float] = None             # signed contracts not yet delivered
+    top_customer_pct: Optional[float] = None    # % of revenue from the largest customer
+    milestone_dependent_pct: Optional[float] = None  # % of revenue that depends on hitting milestones
+
+    # --- Loan and collateral ---
+    loan: Optional[float] = None                # size of the proposed loan
+    collateral_value: Optional[float] = None    # value of the assets pledged as security
+    useful_life_years: Optional[float] = None   # how long the asset (e.g. satellite) is expected to work
+    tenor_years: Optional[float] = None         # length of the loan in years
+
+    # --- Technical / operational ---
+    uptime_pct: Optional[float] = None          # % of time the asset is working
+    insurance_pct: Optional[float] = None       # % of asset value that is insured
+    launch_status: Optional[str] = None         # "operational" | "proven" | "emerging" | "unproven"
+    license: Optional[str] = None               # "granted" | "pending" | "not filed"
+
+    # --- Structure ---
+    spv: Optional[bool] = None                  # is the asset held in a special purpose vehicle?
+    step_in_rights: Optional[bool] = None       # can the lender step in and run the asset?
+
+    def to_dict(self):
+        """Return the borrower as a plain dict, ready for json.dumps (or MongoDB later)."""
+        return asdict(self)

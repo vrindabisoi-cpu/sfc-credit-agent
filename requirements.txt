@@ -1,0 +1,6 @@
+# Demo UI
+streamlit
+# Tests
+pytest
+# Reading borrower documents (PDF filings, term sheets, reports)
+pypdf
