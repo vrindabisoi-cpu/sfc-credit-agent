@@ -1,0 +1,298 @@
+"""Turn a Borrower's metrics into a 0-100 risk score (higher = riskier).
+
+How it works:
+  1. Each variable gets a sub-score from 0 (low risk) to 100 (high risk).
+  2. Sub-scores are averaged into 5 categories.
+  3. Categories are combined with weights into one total score.
+  4. The total gives a grade and a decision; a few hard rules can override the decision.
+  5. Plain-English red flags explain what is wrong.
+
+Every threshold and weight lives in CONFIG so the team can tweak them in one place.
+"""
+
+from src.borrower import Borrower
+from src import metrics
+
+CONFIG = {
+    # Sub-score given to any variable whose input is missing (None).
+    "missing_score": 60,
+
+    # Numeric variables: (good value -> score 0, bad value -> score 100).
+    # Values in between are interpolated in a straight line; outside, clamped to 0-100.
+    "linear": {
+        "runway_months":           (24, 6),
+        "dscr":                    (2.0, 0.8),
+        "maturities_vs_cash":      (0, 1.5),
+        "backlog_cover":           (3, 0),
+        "top_customer_pct":        (15, 60),
+        "milestone_dependent_pct": (0, 80),
+        "ltv_pct":                 (50, 100),
+        "life_buffer":             (3, -1),
+        "uptime_pct":              (99.5, 95),
+        "insurance_pct":           (100, 0),
+    },
+
+    # Text variables: fixed score for each allowed value.
+    "launch_status": {"operational": 0, "proven": 15, "emerging": 55, "unproven": 90},
+    "license": {"granted": 0, "pending": 60, "not filed": 100},
+
+    # Structure: start at 0, add these points when protection is not in place.
+    "structure": {"no_spv": 50, "no_step_in_rights": 50},
+
+    # Which sub-scores belong to which category.
+    "categories": {
+        "financial":  ["runway_months", "dscr", "maturities_vs_cash"],
+        "contracts":  ["backlog_cover", "top_customer_pct", "milestone_dependent_pct"],
+        "collateral": ["ltv_pct", "life_buffer"],
+        "technical":  ["uptime_pct", "insurance_pct", "launch_status"],
+        "legal":      ["license", "structure"],
+    },
+
+    # Category weights. They don't need to add to 100.
+    "weights": {"financial": 35, "contracts": 20, "collateral": 20, "technical": 15, "legal": 10},
+
+    # Decision bands on the total score.
+    "approve_below": 35,   # total < 35  -> Approve
+    "decline_at": 60,      # total >= 60 -> Refer / decline
+
+    # Grades: first band whose limit the total is below. Anything higher is "E".
+    "grades": [(20, "A"), (35, "B"), (50, "C"), (65, "D")],
+
+    # Override rules.
+    "min_dscr": 1.0,             # DSCR below this can't be "Approve"
+    "short_runway_months": 12,   # DSCR < 1 AND runway below this -> "Refer / decline"
+    "max_ltv_pct": 100,          # LTV above this can't be "Approve"
+    "max_maturities_vs_cash": 1, # debt due in 24m / cash above this can't be "Approve"
+
+    # Red-flag thresholds (beyond the override rules above).
+    "flag_top_customer_pct": 50,  # one customer at or above this % of revenue
+    "flag_life_buffer": 0,        # asset life buffer at or below this many years
+}
+
+APPROVE = "Approve"
+CONDITIONS = "Approve with conditions"
+DECLINE = "Refer / decline"
+
+
+# ---------- Step 1: sub-scores ----------
+
+def interpolate(value, good, bad):
+    """Score a value on a straight line: good -> 0, bad -> 100, clamped to 0-100.
+
+    Works whichever way round the scale goes (e.g. DSCR: high is good;
+    LTV: low is good).
+    """
+    if good == bad:
+        raise ValueError("good and bad values must be different")
+    fraction = (value - good) / (bad - good)   # 0 at good, 1 at bad
+    score = fraction * 100
+    return max(0.0, min(100.0, score))         # clamp to 0-100
+
+
+def structure_score(b: Borrower):
+    """0 if both SPV and step-in rights are in place, +50 for each one missing."""
+    score = 0
+    if b.spv is not True:
+        score += CONFIG["structure"]["no_spv"]
+    if b.step_in_rights is not True:
+        score += CONFIG["structure"]["no_step_in_rights"]
+    return score
+
+
+def raw_values(b: Borrower):
+    """Collect the value behind each sub-score: calculated metrics plus raw borrower fields."""
+    values = metrics.calculate_all(b)
+    values["top_customer_pct"] = b.top_customer_pct
+    values["milestone_dependent_pct"] = b.milestone_dependent_pct
+    values["uptime_pct"] = b.uptime_pct
+    values["insurance_pct"] = b.insurance_pct
+    values["launch_status"] = b.launch_status
+    values["license"] = b.license
+    values["structure"] = {"spv": b.spv, "step_in_rights": b.step_in_rights}
+    return values
+
+
+def sub_scores(b: Borrower):
+    """Return ({name: {"value", "score", "missing"}}, missing_data list)."""
+    values = raw_values(b)
+    results = {}
+    missing = []
+
+    # Numeric variables: straight-line interpolation.
+    for name, (good, bad) in CONFIG["linear"].items():
+        value = values[name]
+        if value is None:
+            score = CONFIG["missing_score"]
+            missing.append(name)
+        else:
+            score = interpolate(value, good, bad)
+        results[name] = {"value": value, "score": score, "missing": value is None}
+
+    # Text variables: look the value up in its table.
+    # A value that isn't in the table (e.g. a typo) is treated as missing.
+    for name in ["launch_status", "license"]:
+        value = values[name]
+        table = CONFIG[name]
+        if value in table:
+            score = table[value]
+            is_missing = False
+        else:
+            score = CONFIG["missing_score"]
+            is_missing = True
+            missing.append(name)
+        results[name] = {"value": value, "score": score, "missing": is_missing}
+
+    # Structure: its own rule (None counts as "not in place"),
+    # but unknown fields are still reported as missing data.
+    for field in ["spv", "step_in_rights"]:
+        if getattr(b, field) is None:
+            missing.append(field)
+    results["structure"] = {
+        "value": values["structure"],
+        "score": structure_score(b),
+        "missing": b.spv is None or b.step_in_rights is None,
+    }
+
+    return results, missing
+
+
+# ---------- Step 2: categories and total ----------
+
+def category_scores(subs):
+    """Average the sub-scores in each category."""
+    result = {}
+    for category, names in CONFIG["categories"].items():
+        scores = [subs[name]["score"] for name in names]
+        result[category] = sum(scores) / len(scores)
+    return result
+
+
+def total_score(categories, weights):
+    """Weighted average of the category scores (divides by the sum of the weights)."""
+    weight_sum = sum(weights[c] for c in categories)
+    if weight_sum <= 0:
+        raise ValueError("category weights must add up to more than 0")
+    weighted = sum(categories[c] * weights[c] for c in categories)
+    return weighted / weight_sum
+
+
+# ---------- Step 3: grade and decision ----------
+
+def grade_for(total):
+    for limit, grade in CONFIG["grades"]:
+        if total < limit:
+            return grade
+    return "E"
+
+
+def decide(total, dscr, runway, ltv, maturities=None):
+    """Return (decision, list of overrides applied).
+
+    maturities = debt due in 24 months / cash (metrics.maturities_vs_cash).
+    """
+    # Start from the score bands.
+    if total < CONFIG["approve_below"]:
+        decision = APPROVE
+    elif total < CONFIG["decline_at"]:
+        decision = CONDITIONS
+    else:
+        decision = DECLINE
+
+    overrides = []
+    weak_dscr = dscr is not None and dscr < CONFIG["min_dscr"]
+    short_runway = runway is not None and runway < CONFIG["short_runway_months"]
+    high_ltv = ltv is not None and ltv > CONFIG["max_ltv_pct"]
+    debt_wall = maturities is not None and maturities > CONFIG["max_maturities_vs_cash"]
+
+    # Hardest rule first: can't cover debt AND cash is running out.
+    if weak_dscr and short_runway and decision != DECLINE:
+        decision = DECLINE
+        overrides.append("DSCR below 1 and runway under 12 months: refer / decline")
+
+    # These two only stop an outright "Approve".
+    if weak_dscr and decision == APPROVE:
+        decision = CONDITIONS
+        overrides.append("DSCR below 1: cannot be a plain Approve")
+    if high_ltv and decision == APPROVE:
+        decision = CONDITIONS
+        overrides.append("LTV above 100%: cannot be a plain Approve")
+    if debt_wall and decision == APPROVE:
+        decision = CONDITIONS
+        overrides.append("Debt due in 24 months exceeds cash: cannot be a plain Approve")
+
+    return decision, overrides
+
+
+# ---------- Step 4: red flags ----------
+
+def red_flags(b: Borrower, values, missing):
+    """Plain-English list of what is wrong with this borrower."""
+    flags = []
+    dscr = values["dscr"]
+    runway = values["runway_months"]
+    ltv = values["ltv_pct"]
+
+    if dscr is not None and dscr < CONFIG["min_dscr"]:
+        flags.append("DSCR {:.2f}x: cash flow does not cover debt payments".format(dscr))
+    if runway is not None and runway < CONFIG["short_runway_months"]:
+        flags.append("Runway about {:.0f} months".format(runway))
+    if ltv is not None and ltv > CONFIG["max_ltv_pct"]:
+        flags.append("Loan is larger than the collateral (LTV {:.0f}%)".format(ltv))
+    if (values["maturities_vs_cash"] is not None
+            and values["maturities_vs_cash"] > CONFIG["max_maturities_vs_cash"]):
+        flags.append("Debt due in 24 months exceeds cash on hand")
+    if b.top_customer_pct is not None and b.top_customer_pct >= CONFIG["flag_top_customer_pct"]:
+        flags.append("One customer is {:.0f}% of revenue".format(b.top_customer_pct))
+    if values["life_buffer"] is not None and values["life_buffer"] <= CONFIG["flag_life_buffer"]:
+        flags.append("Asset may wear out before the loan is repaid (life buffer {:g} years)"
+                     .format(values["life_buffer"]))
+    if b.launch_status in ("emerging", "unproven"):
+        flags.append("Launch relies on an {} rocket".format(b.launch_status))
+    if b.license == "pending":
+        flags.append("License pending")
+    if b.license == "not filed":
+        flags.append("License not filed")
+    if b.spv is False:
+        flags.append("No SPV")
+    if b.step_in_rights is False:
+        flags.append("No step-in rights")
+    if missing:
+        flags.append("Missing data: " + ", ".join(missing))
+    return flags
+
+
+# ---------- Step 5: put it all together ----------
+
+def score_borrower(b: Borrower, weights=None):
+    """Score one borrower. Returns a JSON-friendly dict.
+
+    weights: optional dict of category weights, e.g. {"financial": 50}.
+    Any category you leave out keeps its default weight.
+    """
+    all_weights = dict(CONFIG["weights"])
+    if weights:
+        all_weights.update(weights)
+
+    subs, missing = sub_scores(b)
+    categories = category_scores(subs)
+    total = round(total_score(categories, all_weights), 1)
+
+    values = raw_values(b)
+    decision, overrides = decide(total, values["dscr"], values["runway_months"],
+                                 values["ltv_pct"], values["maturities_vs_cash"])
+
+    return {
+        "borrower": b.name,
+        "total": total,
+        "grade": grade_for(total),
+        "decision": decision,
+        "overrides": overrides,
+        "categories": {c: round(s, 1) for c, s in categories.items()},
+        "weights": all_weights,
+        "sub_scores": {
+            name: {"value": s["value"], "score": round(s["score"], 1), "missing": s["missing"]}
+            for name, s in subs.items()
+        },
+        "flags": red_flags(b, values, missing),
+        "missing_data": missing,
+    }
