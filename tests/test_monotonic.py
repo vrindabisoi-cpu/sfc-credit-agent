@@ -1,0 +1,82 @@
+"""Property test: making any single input riskier must never LOWER the total score.
+
+For each of the 3 sample borrowers, every input is pushed in its risky direction
+(small and large steps), one at a time, and re-scored with the current model.
+Equal is allowed (e.g. a sub-score already at its 100 cap can't go higher).
+
+Unknown values (None) are skipped: "unknown" is not a direction of risk.
+"""
+
+from dataclasses import replace
+
+import pytest
+
+from src.samples import ALL_SAMPLES
+from src.scoring import score_borrower
+
+# Numeric inputs where LOWER is riskier, and where HIGHER is riskier.
+LOWER_IS_RISKIER = ["cash", "cfads", "revenue", "backlog", "collateral_value",
+                    "useful_life_years", "uptime_pct", "insurance_pct"]
+HIGHER_IS_RISKIER = ["annual_burn", "debt_service", "debt_maturing_24m", "top_customer_pct",
+                     "milestone_dependent_pct", "loan", "tenor_years"]
+PERCENT_FIELDS = ["top_customer_pct", "milestone_dependent_pct", "uptime_pct", "insurance_pct"]
+
+# Text inputs: safest first, riskiest last.
+LADDERS = {
+    "launch_status": ["operational", "proven", "emerging", "unproven"],
+    "license": ["granted", "pending", "not filed"],
+    "collateral_location": ["ground", "mixed", "on-orbit"],
+}
+
+# Yes/no protections: losing them is riskier.
+PROTECTIONS = ["spv", "step_in_rights", "launch_agreement_signed"]
+
+
+def riskier_values(field, value):
+    """Every riskier value to try for one field, or [] if there is nothing riskier."""
+    if field in LOWER_IS_RISKIER:
+        candidates = [value * 0.9, value * 0.5, value - 1, 0]
+        return sorted({v for v in candidates if 0 <= v < value})
+    if field in HIGHER_IS_RISKIER:
+        candidates = [value * 1.1, value * 2, value + 1, value + 50]
+        if field in PERCENT_FIELDS:
+            candidates = [min(v, 100) for v in candidates]
+        return sorted({v for v in candidates if v > value})
+    if field in LADDERS:
+        ladder = LADDERS[field]
+        return ladder[ladder.index(value) + 1:]
+    if field in PROTECTIONS:
+        return [False] if value is True else []
+    return []
+
+
+def cases():
+    for b in ALL_SAMPLES:
+        for field in LOWER_IS_RISKIER + HIGHER_IS_RISKIER + list(LADDERS) + PROTECTIONS:
+            value = getattr(b, field)
+            if value is None:
+                continue
+            for risky in riskier_values(field, value):
+                yield pytest.param(b, field, risky, id="{}-{}-{}".format(b.name.split()[0], field, risky))
+
+
+def test_every_field_is_covered():
+    """If a new Borrower field is added, this test makes us decide its risky direction."""
+    from src.extract import FIELD_NAMES
+    covered = set(LOWER_IS_RISKIER + HIGHER_IS_RISKIER + list(LADDERS) + PROTECTIONS)
+    not_scored = {"launch_provider"}   # display only
+    assert set(FIELD_NAMES) == covered | not_scored
+
+
+def test_each_sample_has_cases_for_most_fields():
+    fields_tested = {(c.values[0].name, c.values[1]) for c in cases()}
+    for b in ALL_SAMPLES:
+        assert len([f for name, f in fields_tested if name == b.name]) >= 15
+
+
+@pytest.mark.parametrize("borrower, field, risky_value", list(cases()))
+def test_riskier_input_never_lowers_total(borrower, field, risky_value):
+    before = score_borrower(borrower)["total"]
+    after = score_borrower(replace(borrower, **{field: risky_value}))["total"]
+    assert after >= before, "{}: {} -> {} lowered the score {} -> {}".format(
+        borrower.name, field, risky_value, before, after)

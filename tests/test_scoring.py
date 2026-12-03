@@ -1,6 +1,7 @@
 """Tests for src/scoring.py."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -213,9 +214,9 @@ def test_all_results_are_json_friendly():
 # ---------- Launch contract and collateral location ----------
 
 @pytest.mark.parametrize("fields, expected, missing", [
-    ({"launch_status": "operational"}, 0, False),                                    # already launched
-    ({"launch_status": "operational", "launch_agreement_signed": False}, 0, False),  # still not needed
-    ({"launch_status": "proven", "collateral_location": "ground"}, 0, False),       # ground: no launch
+    ({"launch_status": "operational"}, None, False),                                    # already launched
+    ({"launch_status": "operational", "launch_agreement_signed": False}, None, False),  # still not needed
+    ({"launch_status": "proven", "collateral_location": "ground"}, None, False),       # ground: no launch
     ({"launch_status": "emerging", "launch_agreement_signed": True}, 0, False),
     ({"launch_status": "emerging", "launch_agreement_signed": False}, 70, False),
     ({"launch_status": "emerging"}, 60, True),                                        # unknown: missing
@@ -223,7 +224,17 @@ def test_all_results_are_json_friendly():
 def test_launch_contract_score(fields, expected, missing):
     subs, missing_list = scoring.sub_scores(Borrower(name="t", **fields))
     assert subs["launch_contract"]["score"] == expected
+    assert subs["launch_contract"]["not_applicable"] is (expected is None)
     assert ("launch_agreement_signed" in missing_list) is missing
+
+
+def test_not_applicable_sub_score_is_left_out_of_the_average():
+    # Groundlink: ground collateral, so the launch contract is not applicable.
+    result = score_borrower(MIDDLE)
+    subs = result["sub_scores"]
+    real = [subs[n]["score"] for n in ("uptime_pct", "insurance_pct", "launch_status")]
+    assert subs["launch_contract"]["score"] is None
+    assert result["categories"]["technical"] == pytest.approx(sum(real) / 3, abs=0.1)
 
 
 @pytest.mark.parametrize("fields, expected", [
@@ -274,3 +285,39 @@ def test_unprotected_orbit_collateral_is_riskier_than_protected():
     protected = Borrower(name="t", collateral_location="on-orbit", spv=True, step_in_rights=True)
     exposed = Borrower(name="t", collateral_location="on-orbit", spv=True, step_in_rights=False)
     assert score_borrower(exposed)["categories"]["collateral"] > score_borrower(protected)["categories"]["collateral"]
+
+
+# ---------- A known zero is not "unknown" ----------
+
+def test_zero_cash_with_debt_due_is_worst_case_not_missing():
+    result = score_borrower(Borrower(name="t", cash=0, debt_maturing_24m=45, annual_burn=0))
+    sub = result["sub_scores"]["maturities_vs_cash"]
+    assert sub["score"] == 100 and sub["missing"] is False and sub["value"] == "infinite"
+    assert "maturities_vs_cash" not in result["missing_data"]
+    assert "Debt due in 24 months exceeds cash on hand" in result["flags"]
+
+
+def test_zero_collateral_is_worst_ltv():
+    result = score_borrower(Borrower(name="t", loan=50, collateral_value=0))
+    assert result["sub_scores"]["ltv_pct"]["score"] == 100
+    assert "Loan is larger than the collateral (LTV infinite%)" in result["flags"]
+
+
+def test_no_debt_service_is_best_dscr():
+    assert score_borrower(Borrower(name="t", cfads=30, debt_service=0))["sub_scores"]["dscr"]["score"] == 0
+
+
+def test_zero_over_zero_is_still_missing():
+    result = score_borrower(Borrower(name="t", debt_maturing_24m=0, cash=0))
+    assert result["sub_scores"]["maturities_vs_cash"]["missing"] is True
+
+
+def test_zero_cash_blocks_plain_approve():
+    decision = score_borrower(replace(STRONG, cash=0))["decision"]
+    assert decision != "Approve"
+
+
+def test_infinite_values_stay_json_friendly():
+    import json
+    json.dumps(score_borrower(Borrower(name="t", cash=0, debt_maturing_24m=10, loan=5, collateral_value=0)),
+               allow_nan=False)

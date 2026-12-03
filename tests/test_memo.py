@@ -83,7 +83,7 @@ def reasons(cf):
 def test_groundlink_conditions():
     cf = build_credit_file(MIDDLE)
     assert reasons(cf) == ["loan above maximum advance", "debt due in 24 months exceeds cash", "no step-in rights"]
-    assert "Reduce the loan to $38.0M" in cf["conditions"][0]["text"]
+    assert "Reduce the loan to $37.8M" in cf["conditions"][0]["text"]
     assert "$45.0M" in cf["conditions"][1]["text"]
 
 

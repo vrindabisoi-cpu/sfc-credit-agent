@@ -10,6 +10,8 @@ How it works:
 Every threshold and weight lives in CONFIG so the team can tweak them in one place.
 """
 
+import math
+
 from src.borrower import Borrower
 from src import metrics
 
@@ -40,9 +42,10 @@ CONFIG = {
     "structure": {"no_spv": 50, "no_step_in_rights": 50},
 
     # Launch contract: is a launch services agreement signed?
-    "launch_contract": {"not_needed": 0, "signed": 0, "not_signed": 70},
-    # A launch contract is not needed (and launch_provider / launch_agreement_signed are
-    # "not applicable") when the asset is already operational or the collateral is on the ground.
+    "launch_contract": {"signed": 0, "not_signed": 70},
+    # A launch contract is not needed when the asset is already operational or the collateral
+    # is on the ground. Then the sub-score is "not applicable" and is left out of the
+    # technical average (it is NOT scored 0, which would dilute the real technical risks).
     "launch_not_needed_statuses": ["operational"],
     "launch_not_needed_locations": ["ground"],
 
@@ -135,10 +138,13 @@ def recovery_protected(b: Borrower):
 
 
 def launch_contract_score(b: Borrower):
-    """Return (score, is_missing) for the launch services agreement."""
+    """Return (score, is_missing) for the launch services agreement.
+
+    score is None when no launch contract is needed (not applicable).
+    """
     table = CONFIG["launch_contract"]
     if not launch_contract_needed(b):
-        return table["not_needed"], False
+        return None, False
     if b.launch_agreement_signed is None:
         return CONFIG["missing_score"], True
     return (table["signed"] if b.launch_agreement_signed else table["not_signed"]), False
@@ -158,9 +164,40 @@ def collateral_location_score(b: Borrower):
     return CONFIG["missing_score"], True   # None or an unknown value
 
 
+# Ratio metrics and their (numerator, denominator) inputs. metrics.py returns None when the
+# denominator is 0, but for scoring a known zero is not "unknown": e.g. debt due with zero cash
+# is the worst case, not a missing value.
+RATIO_INPUTS = {
+    "dscr": ("cfads", "debt_service"),
+    "maturities_vs_cash": ("debt_maturing_24m", "cash"),
+    "backlog_cover": ("backlog", "loan"),
+    "ltv_pct": ("loan", "collateral_value"),
+}
+
+
+def fill_zero_denominators(b: Borrower, values):
+    """Replace None with +/- infinity where both inputs are known and only the denominator is 0.
+
+    Example: debt due $45M / cash $0 -> infinity (worst); backlog $90M / loan $0 -> infinity (best).
+    0 / 0 stays None (truly undefined).
+    """
+    for name, (top, bottom) in RATIO_INPUTS.items():
+        numerator, denominator = getattr(b, top), getattr(b, bottom)
+        if values[name] is None and numerator is not None and denominator == 0 and numerator != 0:
+            values[name] = math.inf if numerator > 0 else -math.inf
+    return values
+
+
+def show(x, fmt):
+    """Format a number for a flag, writing infinity as words."""
+    if x is not None and math.isinf(x):
+        return "infinite" if x > 0 else "minus infinite"
+    return fmt.format(x)
+
+
 def raw_values(b: Borrower):
     """Collect the value behind each sub-score: calculated metrics plus raw borrower fields."""
-    values = metrics.calculate_all(b)
+    values = fill_zero_denominators(b, metrics.calculate_all(b))
     values["top_customer_pct"] = b.top_customer_pct
     values["milestone_dependent_pct"] = b.milestone_dependent_pct
     values["uptime_pct"] = b.uptime_pct
@@ -219,7 +256,8 @@ def sub_scores(b: Borrower):
     score, is_missing = launch_contract_score(b)
     if is_missing:
         missing.append("launch_agreement_signed")
-    results["launch_contract"] = {"value": values["launch_contract"], "score": score, "missing": is_missing}
+    results["launch_contract"] = {"value": values["launch_contract"], "score": score, "missing": is_missing,
+                                  "not_applicable": score is None}
 
     score, is_missing = collateral_location_score(b)
     if is_missing:
@@ -233,11 +271,11 @@ def sub_scores(b: Borrower):
 # ---------- Step 2: categories and total ----------
 
 def category_scores(subs):
-    """Average the sub-scores in each category."""
+    """Average the sub-scores in each category, leaving out any that are not applicable."""
     result = {}
     for category, names in CONFIG["categories"].items():
-        scores = [subs[name]["score"] for name in names]
-        result[category] = sum(scores) / len(scores)
+        scores = [subs[name]["score"] for name in names if not subs[name].get("not_applicable")]
+        result[category] = sum(scores) / len(scores) if scores else 0.0
     return result
 
 
@@ -315,11 +353,11 @@ def red_flags(b: Borrower, values, missing):
     ltv = values["ltv_pct"]
 
     if dscr is not None and dscr < CONFIG["min_dscr"]:
-        flags.append("DSCR {:.2f}x: cash flow does not cover debt payments".format(dscr))
+        flags.append("DSCR {}x: cash flow does not cover debt payments".format(show(dscr, "{:.2f}")))
     if runway is not None and runway < CONFIG["short_runway_months"]:
         flags.append("Runway about {:.0f} months".format(runway))
     if ltv is not None and ltv > CONFIG["max_ltv_pct"]:
-        flags.append("Loan is larger than the collateral (LTV {:.0f}%)".format(ltv))
+        flags.append("Loan is larger than the collateral (LTV {}%)".format(show(ltv, "{:.0f}")))
     if (values["maturities_vs_cash"] is not None
             and values["maturities_vs_cash"] > CONFIG["max_maturities_vs_cash"]):
         flags.append("Debt due in 24 months exceeds cash on hand")
@@ -349,6 +387,13 @@ def red_flags(b: Borrower, values, missing):
 
 # ---------- Step 5: put it all together ----------
 
+def json_safe(value):
+    """Infinity is not valid JSON, so report it as the word "infinite"."""
+    if isinstance(value, float) and math.isinf(value):
+        return "infinite" if value > 0 else "-infinite"
+    return value
+
+
 def score_borrower(b: Borrower, weights=None):
     """Score one borrower. Returns a JSON-friendly dict.
 
@@ -376,7 +421,10 @@ def score_borrower(b: Borrower, weights=None):
         "categories": {c: round(s, 1) for c, s in categories.items()},
         "weights": all_weights,
         "sub_scores": {
-            name: {"value": s["value"], "score": round(s["score"], 1), "missing": s["missing"]}
+            name: {"value": json_safe(s["value"]),
+                   "score": None if s["score"] is None else round(s["score"], 1),
+                   "missing": s["missing"],
+                   "not_applicable": s.get("not_applicable", False)}
             for name, s in subs.items()
         },
         "flags": red_flags(b, values, missing),

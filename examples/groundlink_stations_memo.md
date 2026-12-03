@@ -4,8 +4,8 @@ Documents reviewed: [10k_excerpt.txt], [diligence_report.txt], [term_sheet.txt]
 
 ## 1. Recommendation
 
-**Approve with conditions.** Grade B, risk score 31.7 [calculated], where a higher score means higher risk.
-Category scores [calculated]: financial 48.6, contracts 33.1, collateral 15.2, technical 17.1, legal 25.0.
+**Approve with conditions.** Grade B, risk score 32.6 [calculated], where a higher score means higher risk.
+Category scores [calculated]: financial 48.6, contracts 33.1, collateral 15.2, technical 22.8, legal 25.0.
 - Override: Debt due in 24 months exceeds cash: cannot be a plain Approve.
 
 ## 2. Repayment capacity
@@ -42,18 +42,18 @@ Category scores [calculated]: financial 48.6, contracts 33.1, collateral 15.2, t
 
 ## 6. Stress results
 
-- Base: score 31.7, Approve with conditions, DSCR 1.45x, runway 99+ months [calculated].
-- Downside: score 39.8, Approve with conditions, DSCR 0.62x, runway 47.7 months [calculated].
-- Severe: score 50.5, Refer / decline, DSCR -0.73x, runway 10.4 months [calculated].
+- Base: score 32.6, Approve with conditions, DSCR 1.45x, runway 99+ months [calculated].
+- Downside: score 40.6, Approve with conditions, DSCR 0.62x, runway 47.7 months [calculated].
+- Severe: score 51.3, Refer / decline, DSCR -0.73x, runway 10.4 months [calculated].
 
 ## 7. Pricing and conditions
 
-- All-in rate: 8.65% [calculated], which is the base rate of 4.30% plus a spread of 435.3 bp [calculated].
-- Annual interest: $3.46M [calculated].
-- Maximum loan: $38.0M at an advance rate of 69.2% [calculated], against $40.0M requested [term_sheet.txt].
+- All-in rate: 8.73% [calculated], which is the base rate of 4.30% plus a spread of 443.4 bp [calculated].
+- Annual interest: $3.49M [calculated].
+- Maximum loan: $37.8M at an advance rate of 68.7% [calculated], against $40.0M requested [term_sheet.txt].
 
 Conditions:
-1) Reduce the loan to $38.0M [calculated] or add collateral to support the $40.0M request [term_sheet.txt].
+1) Reduce the loan to $37.8M [calculated] or add collateral to support the $40.0M request [term_sheet.txt].
 2) Provide a refinancing plan for the $45.0M of debt due within 24 months [10k_excerpt.txt] before drawdown.
 3) Require step-in rights for the lender in the security documents.
 
@@ -63,6 +63,6 @@ No credit variables are missing.
 
 ---
 
-Audit trail: run ID [749332316394], config version [5a2c284b5962].
+Audit trail: run ID [c0296e6d9ac5], config version [475d4e978955].
 
 Prototype output for testing the pipeline; not a lending decision.
