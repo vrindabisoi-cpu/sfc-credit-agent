@@ -1,0 +1,460 @@
+"""Write a credit memo for a borrower.
+
+Step 1: build_credit_file() gathers everything the pipeline knows into one
+        JSON-friendly dict: field values with their sources, metrics, score,
+        stress results, pricing, conditions and missing data.
+Step 2: write_memo() turns the credit file into markdown, either with a
+        template (always works) or with Claude (only if ANTHROPIC_API_KEY is set).
+Step 3: save_outputs() writes output/<borrower>_memo.md and _credit_file.json.
+
+Every figure in the memo is followed by its source in [brackets].
+"""
+
+import json
+import os
+import re
+
+from src.borrower import Borrower
+from src import metrics
+from src.extract import FIELD_NAMES
+from src.pricing import price_loan
+from src.scoring import score_borrower, CONFIG as SCORING_CONFIG
+from src.stress import run_stress_tests
+
+CONFIG = {
+    "llm_model": "claude-opus-5-5",
+    "llm_max_tokens": 16000,
+    "llm_max_words": 450,
+    "max_conditions": 4,
+    "min_conditions": 2,
+}
+
+DISCLAIMER = "Prototype output for testing the pipeline; not a lending decision."
+
+SECTIONS = [
+    "1. Recommendation",
+    "2. Repayment capacity",
+    "3. Contracts and customers",
+    "4. Collateral and recovery",
+    "5. Space-specific risks",
+    "6. Stress results",
+    "7. Pricing and conditions",
+    "8. Missing data",
+]
+
+# Which document would normally supply each field (used in the Missing data section).
+WHERE_TO_FIND = {
+    "cash": "10-K (liquidity section)",
+    "annual_burn": "10-K (cash flow statement)",
+    "revenue": "10-K (results of operations)",
+    "backlog": "10-K (results of operations)",
+    "top_customer_pct": "10-K (customer concentration disclosure)",
+    "milestone_dependent_pct": "10-K (revenue recognition note)",
+    "debt_maturing_24m": "10-K (debt maturity table)",
+    "cfads": "term sheet or lender's financial model",
+    "debt_service": "term sheet or lender's financial model",
+    "loan": "term sheet",
+    "tenor_years": "term sheet",
+    "spv": "term sheet (structure section)",
+    "step_in_rights": "term sheet (security section)",
+    "collateral_value": "independent appraisal",
+    "useful_life_years": "technical diligence report",
+    "uptime_pct": "technical diligence report",
+    "insurance_pct": "technical diligence report or insurance certificate",
+    "launch_status": "technical diligence report or launch contract",
+    "license": "legal diligence report",
+}
+
+
+# =====================================================================
+# 1. Building the credit file
+# =====================================================================
+
+def manual_evidence(b: Borrower):
+    """Evidence for a borrower typed in by hand (e.g. src/samples.py): no quotes or documents."""
+    field_items = {}
+    for f in FIELD_NAMES:
+        value = getattr(b, f)
+        method = "missing" if value is None else "manual"
+        field_items[f] = {"value": value, "quote": None, "document": None, "method": method}
+    return {
+        "borrower": b.name,
+        "documents": [],
+        "fields": field_items,
+        "missing_fields": [f for f in FIELD_NAMES if getattr(b, f) is None],
+        "conflicts": [],
+    }
+
+
+def generate_conditions(b: Borrower, m, pricing, fields_):
+    """2-4 specific lending conditions, most important first. Each has text and the reason."""
+    def src(field):
+        return source_tag(fields_, field)
+
+    candidates = []
+    if pricing["over_max"]:
+        candidates.append({
+            "reason": "loan above maximum advance",
+            "text": "Reduce the loan to {} [calculated] or add collateral to support the {} request{}.".format(
+                money(pricing["max_loan"]), money(b.loan), src("loan")),
+        })
+    if m["maturities_vs_cash"] is not None and m["maturities_vs_cash"] > SCORING_CONFIG["max_maturities_vs_cash"]:
+        candidates.append({
+            "reason": "debt due in 24 months exceeds cash",
+            "text": "Provide a refinancing plan for the {} of debt due within 24 months{} before drawdown.".format(
+                money(b.debt_maturing_24m), src("debt_maturing_24m")),
+        })
+    if m["dscr"] is not None and m["dscr"] < SCORING_CONFIG["min_dscr"]:
+        candidates.append({
+            "reason": "DSCR below 1",
+            "text": "Sponsor equity injection so that cash flow covers debt payments (DSCR now {} [calculated]).".format(
+                ratio(m["dscr"])),
+        })
+    if m["runway_months"] is not None and m["runway_months"] < SCORING_CONFIG["short_runway_months"]:
+        candidates.append({
+            "reason": "short runway",
+            "text": "Fund a debt service reserve account at closing; runway is only {} [calculated].".format(
+                months(m["runway_months"])),
+        })
+    if b.spv is False:
+        candidates.append({"reason": "no SPV",
+                           "text": "Move the asset into a bankruptcy-remote special purpose vehicle."})
+    if b.step_in_rights is False:
+        candidates.append({"reason": "no step-in rights",
+                           "text": "Require step-in rights for the lender in the security documents."})
+    if b.license in ("pending", "not filed"):
+        candidates.append({"reason": "license not granted",
+                           "text": "License grant as a condition precedent to drawdown."})
+    if b.launch_status in ("emerging", "unproven"):
+        candidates.append({"reason": "launch risk",
+                           "text": "Drawdown only after a successful launch, with launch insurance in place."})
+    if b.top_customer_pct is not None and b.top_customer_pct >= SCORING_CONFIG["flag_top_customer_pct"]:
+        candidates.append({"reason": "customer concentration",
+                           "text": "Assignment of the largest customer contract to the lender as security."})
+
+    conditions = candidates[:CONFIG["max_conditions"]]
+
+    # A clean borrower still gets standard conditions, so there are always at least two.
+    standard = [
+        {"reason": "standard", "text": "Maintain in-orbit and third-party liability insurance for the life of the loan."},
+        {"reason": "standard", "text": "Quarterly financial and asset-performance reporting to the lender."},
+    ]
+    for item in standard:
+        if len(conditions) < CONFIG["min_conditions"]:
+            conditions.append(item)
+    return conditions
+
+
+def build_credit_file(b: Borrower, evidence=None):
+    """Combine evidence, metrics, score, stress tests and pricing into one JSON-friendly dict."""
+    if evidence is None:
+        evidence = manual_evidence(b)
+    fields_ = evidence["fields"]
+
+    m = metrics.calculate_all(b)
+    score = score_borrower(b)
+    stress = run_stress_tests(b)
+    pricing = price_loan(b, score)
+
+    missing = [{"field": f, "suggested_source": WHERE_TO_FIND.get(f, "borrower documents")}
+               for f in evidence["missing_fields"]]
+
+    return {
+        "borrower": b.name,
+        "documents": evidence.get("documents", []),
+        "fields": fields_,
+        "metrics": {k: (None if v is None else round(v, 4)) for k, v in m.items()},
+        "score": score,
+        "stress": stress,
+        "pricing": pricing,
+        "conditions": generate_conditions(b, m, pricing, fields_),
+        "missing": missing,
+        "conflicts": evidence.get("conflicts", []),
+        "disclaimer": DISCLAIMER,
+    }
+
+
+# =====================================================================
+# 2. Formatting helpers
+# =====================================================================
+
+NA = "not available"
+
+
+def money(x):
+    return NA if x is None else "${:,.1f}M".format(x)
+
+
+def pct(x):
+    return NA if x is None else "{:.1f}%".format(x)
+
+
+def ratio(x):
+    return NA if x is None else "{:.2f}x".format(x)
+
+
+def years(x):
+    return NA if x is None else "{:g} years".format(x)
+
+
+def months(x):
+    if x is None:
+        return NA
+    if x >= metrics.NO_BURN_RUNWAY_MONTHS:
+        return "99+ months"
+    return "{:.1f} months".format(x)
+
+
+def yes_no(x):
+    return NA if x is None else ("yes" if x else "no")
+
+
+def source_tag(fields_, field):
+    """The [source] to put after a figure taken from a borrower field."""
+    item = fields_.get(field, {})
+    method = item.get("method")
+    if method in ("rules", "llm"):
+        return " [{}]".format(item["document"])
+    if method == "manual":
+        return " [manual input]"
+    return " [missing]"
+
+
+# =====================================================================
+# 3. Template writer
+# =====================================================================
+
+def write_template_memo(cf):
+    """Fill the 8 sections from the credit file. Always works, even with missing data."""
+    f = {k: v["value"] for k, v in cf["fields"].items()}
+    m, s, p = cf["metrics"], cf["score"], cf["pricing"]
+
+    def src(field):
+        return source_tag(cf["fields"], field)
+
+    calc = " [calculated]"
+    lines = ["# Credit memo: {}".format(cf["borrower"]), ""]
+    if cf["documents"]:
+        lines.append("Documents reviewed: " + ", ".join("[{}]".format(d["name"]) for d in cf["documents"]))
+    else:
+        lines.append("Documents reviewed: none (figures entered manually) [manual input]")
+    lines.append("")
+
+    # 1. Recommendation
+    lines += ["## " + SECTIONS[0], ""]
+    lines.append("**{}.** Grade {}, risk score {}{}, where a higher score means higher risk.".format(
+        s["decision"], s["grade"], s["total"], calc))
+    lines.append("Category scores{}: {}.".format(calc, ", ".join(
+        "{} {}".format(k, v) for k, v in s["categories"].items())))
+    if s["overrides"]:
+        for o in s["overrides"]:
+            lines.append("- Override: {}.".format(o))
+    else:
+        lines.append("No override rules changed the decision.")
+    lines.append("")
+
+    # 2. Repayment capacity
+    lines += ["## " + SECTIONS[1], ""]
+    lines.append("- Cash on hand: {}{}.".format(money(f["cash"]), src("cash")))
+    if f["annual_burn"] == 0:
+        lines.append("- Cash burn: none, as operating cash flow is positive{}.".format(src("annual_burn")))
+    else:
+        lines.append("- Annual cash burn: {}{}.".format(money(f["annual_burn"]), src("annual_burn")))
+    lines.append("- Runway: {}{}.".format(months(m["runway_months"]), calc))
+    lines.append("- DSCR: {}{}, from cash flow available for debt service of {}{} against annual debt "
+                 "service of {}{}.".format(ratio(m["dscr"]), calc, money(f["cfads"]), src("cfads"),
+                                           money(f["debt_service"]), src("debt_service")))
+    lines.append("- Debt due within 24 months: {}{}, which is {} cash on hand{}.".format(
+        money(f["debt_maturing_24m"]), src("debt_maturing_24m"), ratio(m["maturities_vs_cash"]), calc))
+    lines.append("")
+
+    # 3. Contracts and customers
+    lines += ["## " + SECTIONS[2], ""]
+    lines.append("- Revenue: {}{}.".format(money(f["revenue"]), src("revenue")))
+    lines.append("- Backlog: {}{}, covering the loan {}{}.".format(
+        money(f["backlog"]), src("backlog"), ratio(m["backlog_cover"]), calc))
+    lines.append("- Largest customer: {} of revenue{}.".format(pct(f["top_customer_pct"]), src("top_customer_pct")))
+    lines.append("- Revenue dependent on milestones: {}{}.".format(
+        pct(f["milestone_dependent_pct"]), src("milestone_dependent_pct")))
+    lines.append("")
+
+    # 4. Collateral and recovery
+    lines += ["## " + SECTIONS[3], ""]
+    lines.append("- Collateral value: {}{}; loan-to-value {}{}.".format(
+        money(f["collateral_value"]), src("collateral_value"), pct(m["ltv_pct"]), calc))
+    lines.append("- Useful life {}{} against a tenor of {}{}, leaving a buffer of {}{}.".format(
+        years(f["useful_life_years"]), src("useful_life_years"), years(f["tenor_years"]), src("tenor_years"),
+        years(m["life_buffer"]), calc))
+    lines.append("- Asset held in an SPV: {}{}. Lender step-in rights: {}{}.".format(
+        yes_no(f["spv"]), src("spv"), yes_no(f["step_in_rights"]), src("step_in_rights")))
+    lines.append("- Why this matters: with an SPV and step-in rights, the lender can take over the "
+                 "asset company and keep the satellite earning instead of selling it at a distressed price.")
+    lines.append("")
+
+    # 5. Space-specific risks
+    lines += ["## " + SECTIONS[4], ""]
+    lines.append("- Launch status: {}{}.".format(f["launch_status"] or NA, src("launch_status")))
+    lines.append("- License: {}{}.".format(f["license"] or NA, src("license")))
+    lines.append("- Uptime: {}{}.".format(pct(f["uptime_pct"]), src("uptime_pct")))
+    lines.append("- Insurance: {} of asset value{}.".format(pct(f["insurance_pct"]), src("insurance_pct")))
+    lines.append("")
+
+    # 6. Stress results
+    lines += ["## " + SECTIONS[5], ""]
+    for r in cf["stress"]:
+        lines.append("- {}: score {}, {}, DSCR {}, runway {}{}.".format(
+            r["scenario"], r["total"], r["decision"], ratio(r["dscr"]), months(r["runway_months"]), calc))
+    lines.append("")
+
+    # 7. Pricing and conditions
+    lines += ["## " + SECTIONS[6], ""]
+    rate = NA if p["all_in_rate_pct"] is None else "{:.2f}%".format(p["all_in_rate_pct"])
+    lines.append("- All-in rate: {}{}, which is the base rate of {} plus a spread of {} bp{}.".format(
+        rate, calc, "{:.2f}%".format(p["base_rate_pct"]), p["spread_bp"], calc))
+    interest = NA if p["annual_interest"] is None else "${:.2f}M".format(p["annual_interest"])
+    lines.append("- Annual interest: {}{}.".format(interest, calc))
+    lines.append("- Maximum loan: {} at an advance rate of {}{}, against {} requested{}.".format(
+        money(p["max_loan"]), pct(p["advance_rate_pct"]), calc, money(p["loan"]), src("loan")))
+    lines.append("")
+    lines.append("Conditions:")
+    for i, c in enumerate(cf["conditions"], start=1):
+        lines.append("{}) {}".format(i, c["text"]))
+    lines.append("")
+
+    # 8. Missing data
+    lines += ["## " + SECTIONS[7], ""]
+    if cf["missing"]:
+        for item in cf["missing"]:
+            lines.append("- {}: request the {}.".format(item["field"], item["suggested_source"]))
+    else:
+        lines.append("No credit variables are missing.")
+    lines += ["", "---", "", DISCLAIMER, ""]
+    return "\n".join(lines)
+
+
+# =====================================================================
+# 4. Checking a memo against the credit file
+# =====================================================================
+
+# Numbers that are part of labels, not figures (e.g. "debt due within 24 months").
+LABEL_NUMBERS = {24}
+
+
+def all_numbers(obj, found=None):
+    """Every number anywhere in the credit file, including numbers inside text."""
+    if found is None:
+        found = set()
+    if isinstance(obj, bool) or obj is None:
+        return found
+    if isinstance(obj, (int, float)):
+        found.add(abs(float(obj)))
+    elif isinstance(obj, str):
+        for n in re.findall(r"\d[\d,]*(?:\.\d+)?", obj):
+            found.add(float(n.replace(",", "")))
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            all_numbers(v, found)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            all_numbers(v, found)
+    return found
+
+
+def unsupported_numbers(memo_text, cf):
+    """Numbers in the memo that can't be found in the credit file (should be empty).
+
+    Headings and [source] tags are skipped; a memo number matches a credit-file
+    number if they are equal after rounding to the memo's decimal places.
+    """
+    known = all_numbers(cf) | {float(n) for n in LABEL_NUMBERS}
+    body = "\n".join(line for line in memo_text.splitlines() if not line.startswith("#"))
+    body = re.sub(r"\[[^\]]*\]", "", body)          # remove [sources]
+    body = re.sub(r"^\d+\) ", "", body, flags=re.M)  # remove "1) " list numbers
+    bad = []
+    for text in re.findall(r"\d[\d,]*(?:\.\d+)?", body):
+        number = float(text.replace(",", ""))
+        decimals = len(text.split(".")[1]) if "." in text else 0
+        if not any(abs(round(k, decimals) - number) < 1e-9 for k in known):
+            bad.append(text)
+    return bad
+
+
+def missing_sections(memo_text):
+    return [s for s in SECTIONS if s not in memo_text]
+
+
+# =====================================================================
+# 5. LLM writer (optional)
+# =====================================================================
+
+def write_llm_memo(cf, client=None):
+    """Ask Claude to write the memo from the credit file only. Raises on any problem."""
+    if client is None:
+        import anthropic
+        client = anthropic.Anthropic()
+    prompt = (
+        "Write a credit memo for a lender to a space company, using ONLY the facts in the credit file "
+        "below. Do not add any number that is not in the credit file.\n"
+        "Use these exact markdown headings, in order:\n" + "\n".join("## " + s for s in SECTIONS) + "\n"
+        "After every figure, cite its source in square brackets: the document name from the field's "
+        "'document', [manual input] if the method is 'manual', or [calculated] for metrics, scores, "
+        "stress results and pricing. In section 4, explain in one line that an SPV and step-in rights "
+        "let the lender take over the asset company and keep the satellite earning. In section 7, list "
+        "the conditions from the credit file. At most {} words. End with this exact line:\n{}\n\n"
+        "Credit file (JSON):\n{}".format(CONFIG["llm_max_words"], DISCLAIMER, json.dumps(cf, indent=1))
+    )
+    response = client.beta.messages.create(
+        model=CONFIG["llm_model"],
+        max_tokens=CONFIG["llm_max_tokens"],
+        messages=[{"role": "user", "content": prompt}],
+        betas=["server-side-fallback-2026-07-01"],
+        extra_body={"fallbacks": "default"},
+    )
+    if response.stop_reason == "refusal":
+        raise ValueError("model declined the request")
+    text = "".join(block.text for block in response.content if block.type == "text").strip()
+
+    # Check the result before trusting it.
+    if missing_sections(text):
+        raise ValueError("LLM memo is missing sections: {}".format(missing_sections(text)))
+    bad = unsupported_numbers(text, cf)
+    if bad:
+        raise ValueError("LLM memo has numbers not in the credit file: {}".format(bad))
+    if not text.endswith(DISCLAIMER):
+        text = text + "\n\n" + DISCLAIMER + "\n"
+    return text
+
+
+def write_memo(cf, writer=None, client=None):
+    """Return (memo text, writer used). writer: "template", "llm", or None for automatic."""
+    if writer is None:
+        writer = "llm" if os.environ.get("ANTHROPIC_API_KEY") else "template"
+    if writer == "llm":
+        try:
+            return write_llm_memo(cf, client), "llm"
+        except Exception as error:   # any problem: fall back to the template
+            print("LLM memo failed, using template instead: {}".format(error))
+    return write_template_memo(cf), "template"
+
+
+# =====================================================================
+# 6. Saving
+# =====================================================================
+
+def file_slug(name):
+    """'Groundlink Stations (fictional)' -> 'groundlink_stations'."""
+    name = re.sub(r"\(.*?\)", "", name)
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "borrower"
+
+
+def save_outputs(cf, memo_text, out_dir="output"):
+    """Write output/<borrower>_memo.md and output/<borrower>_credit_file.json. Returns both paths."""
+    os.makedirs(out_dir, exist_ok=True)
+    slug = file_slug(cf["borrower"])
+    memo_path = os.path.join(out_dir, slug + "_memo.md")
+    json_path = os.path.join(out_dir, slug + "_credit_file.json")
+    with open(memo_path, "w", encoding="utf-8") as f:
+        f.write(memo_text)
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(cf, f, indent=2)
+    return memo_path, json_path
