@@ -61,5 +61,19 @@ pytest                            # run tests
 streamlit run app.py              # run the demo UI (once app.py exists)
 ```
 
+## Requirements from the client
+- Donald (client) asked for "an MVP of AI agents". Jason: it must give **the same answer every
+  time** with a **traceable chain of evidence**.
+- So the pipeline runs as three agents in `src/agents.py`: Collector (documents → evidence),
+  Analyst (evidence → score, stress, pricing), Underwriter (→ credit file + memo).
+  Agents only wrap existing functions; credit logic stays in its own module.
+- Every run has a `run_id` (document hashes + config version + manual edits) and an
+  `audit_trail` in the credit file. Same inputs must give an identical result (timestamps aside).
+- LLM answers are cached on disk in `.cache/llm/`, keyed by document hashes + prompt version.
+  `claude-opus-5-5` rejects `temperature`, so the cache is what makes runs repeatable.
+  Bump `prompt_version` in `src/extract.py` / `src/memo.py` whenever a prompt changes.
+
 ## Status
-- Project scaffold set up (venv, requirements, folders, git). **The model and pipeline are not written yet.**
+- Steps 1–8 done: metrics, scoring, stress, pricing, extraction with source quotes, memo,
+  Streamlit app (`app.py`), explicit agents with audit trail.
+- The LLM paths are tested only with fake clients; no real API call has been made yet.

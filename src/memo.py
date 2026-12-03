@@ -15,6 +15,7 @@ import os
 import re
 
 from src.borrower import Borrower
+from src import llm_cache
 from src import metrics
 from src.extract import FIELD_NAMES
 from src.pricing import price_loan
@@ -24,6 +25,8 @@ from src.stress import run_stress_tests
 CONFIG = {
     "llm_model": "claude-opus-5-5",
     "llm_max_tokens": 16000,
+    # Bump this whenever the memo prompt changes, so old cached memos are not reused.
+    "prompt_version": "memo-v1",
     "llm_max_words": 450,
     "max_conditions": 4,
     "min_conditions": 2,
@@ -145,16 +148,24 @@ def generate_conditions(b: Borrower, m, pricing, fields_):
     return conditions
 
 
-def build_credit_file(b: Borrower, evidence=None):
-    """Combine evidence, metrics, score, stress tests and pricing into one JSON-friendly dict."""
+def build_credit_file(b: Borrower, evidence=None, weights=None, base_rate_pct=None, analysis=None):
+    """Combine evidence, metrics, score, stress tests and pricing into one JSON-friendly dict.
+
+    weights and base_rate_pct are optional overrides (the app's sliders); None = defaults.
+    analysis: the AnalystAgent's output (score, stress, pricing). If given, it is used
+    as-is instead of being calculated again.
+    """
     if evidence is None:
         evidence = manual_evidence(b)
     fields_ = evidence["fields"]
 
     m = metrics.calculate_all(b)
-    score = score_borrower(b)
-    stress = run_stress_tests(b)
-    pricing = price_loan(b, score)
+    if analysis is None:
+        score = score_borrower(b, weights)
+        stress = run_stress_tests(b, weights=weights)
+        pricing = price_loan(b, score, base_rate_pct)
+    else:
+        score, stress, pricing = analysis["score"], analysis["stress"], analysis["pricing"]
 
     missing = [{"field": f, "suggested_source": WHERE_TO_FIND.get(f, "borrower documents")}
                for f in evidence["missing_fields"]]
@@ -388,10 +399,12 @@ def missing_sections(memo_text):
 # =====================================================================
 
 def write_llm_memo(cf, client=None):
-    """Ask Claude to write the memo from the credit file only. Raises on any problem."""
-    if client is None:
-        import anthropic
-        client = anthropic.Anthropic()
+    """Ask Claude to write the memo from the credit file only. Raises on any problem.
+
+    A memo that passes the checks is cached on disk, so the same credit file always
+    gets the same memo. (No temperature is sent: claude-opus-5-5 rejects it.)
+    """
+    cf = {k: v for k, v in cf.items() if k != "audit_trail"}   # timestamps would break the cache key
     prompt = (
         "Write a credit memo for a lender to a space company, using ONLY the facts in the credit file "
         "below. Do not add any number that is not in the credit file.\n"
@@ -401,8 +414,18 @@ def write_llm_memo(cf, client=None):
         "stress results and pricing. In section 4, explain in one line that an SPV and step-in rights "
         "let the lender take over the asset company and keep the satellite earning. In section 7, list "
         "the conditions from the credit file. At most {} words. End with this exact line:\n{}\n\n"
-        "Credit file (JSON):\n{}".format(CONFIG["llm_max_words"], DISCLAIMER, json.dumps(cf, indent=1))
+        "Credit file (JSON):\n{}".format(CONFIG["llm_max_words"], DISCLAIMER,
+                                         json.dumps(cf, indent=1, sort_keys=True))
     )
+    key = llm_cache.make_key({"prompt_version": CONFIG["prompt_version"], "model": CONFIG["llm_model"],
+                              "prompt": prompt})
+    cached = llm_cache.load("memo", key)
+    if cached is not None:
+        return cached
+
+    if client is None:
+        import anthropic
+        client = anthropic.Anthropic()
     response = client.beta.messages.create(
         model=CONFIG["llm_model"],
         max_tokens=CONFIG["llm_max_tokens"],
@@ -422,6 +445,7 @@ def write_llm_memo(cf, client=None):
         raise ValueError("LLM memo has numbers not in the credit file: {}".format(bad))
     if not text.endswith(DISCLAIMER):
         text = text + "\n\n" + DISCLAIMER + "\n"
+    llm_cache.save("memo", key, text)
     return text
 
 

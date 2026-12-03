@@ -61,4 +61,6 @@ Conditions:
 
 ---
 
+Audit trail: run ID [3d6a2151a313], config version [58c7a80f3db6].
+
 Prototype output for testing the pipeline; not a lending decision.

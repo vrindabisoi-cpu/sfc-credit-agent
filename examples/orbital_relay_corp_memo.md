@@ -59,4 +59,6 @@ No credit variables are missing.
 
 ---
 
+Audit trail: run ID [21a50cfb47a9], config version [58c7a80f3db6].
+
 Prototype output for testing the pipeline; not a lending decision.

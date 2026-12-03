@@ -21,10 +21,13 @@ import re
 from dataclasses import fields
 
 from src.borrower import Borrower
+from src import llm_cache
 
 CONFIG = {
     "llm_model": "claude-opus-5-5",
     "llm_max_tokens": 16000,
+    # Bump this whenever build_prompt() changes, so old cached answers are not reused.
+    "prompt_version": "extract-v1",
     # Only sentences containing one of these words are sent to the LLM (keeps the request small).
     "llm_keywords": [
         "cash", "revenue", "backlog", "customer", "milestone", "facility", "tenor",
@@ -365,6 +368,8 @@ def ask_llm(docs, client=None):
     """Ask Claude for the fields. Returns the parsed (unverified) JSON dict.
 
     client can be passed in (tests use a fake one); otherwise a real one is made.
+    No temperature is sent: claude-opus-5-5 rejects it. Repeatability comes from the
+    disk cache in find_with_llm() instead.
     """
     if client is None:
         import anthropic
@@ -383,14 +388,32 @@ def ask_llm(docs, client=None):
     return parse_json_reply(text)
 
 
+def llm_cache_key(docs):
+    """Same documents + same prompt version + same model -> same key."""
+    return llm_cache.make_key({
+        "prompt_version": CONFIG["prompt_version"],
+        "model": CONFIG["llm_model"],
+        "documents": sorted((name, sha256_of(text)) for name, text in docs.items()),
+    })
+
+
 def find_with_llm(docs, client=None):
-    """Run the LLM and verify its quotes. Returns (verified, dropped, error message or None)."""
-    try:
-        raw = ask_llm(docs, client)
-    except Exception as error:   # network, auth, missing package: fall back to rules only
-        return {}, [], "{}: {}".format(type(error).__name__, error)
+    """Run the LLM (or reuse its cached answer) and verify its quotes.
+
+    Returns (verified, dropped, error message or None, came_from_cache).
+    """
+    key = llm_cache_key(docs)
+    raw = llm_cache.load("extract", key)
+    from_cache = raw is not None
+    if raw is None:
+        try:
+            raw = ask_llm(docs, client)
+        except Exception as error:   # network, auth, missing package: fall back to rules only
+            return {}, [], "{}: {}".format(type(error).__name__, error), False
+        if raw:                      # only cache real answers, never failures or refusals
+            llm_cache.save("extract", key, raw)
     verified, dropped = verify_llm_fields(raw, docs)
-    return verified, dropped, None
+    return verified, dropped, None, from_cache
 
 
 # =====================================================================
@@ -420,9 +443,9 @@ def extract_borrower(paths, name, use_llm=None, client=None):
     # If it disagrees with a rule value, the rule value is kept and the conflict is recorded.
     if use_llm is None:
         use_llm = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    llm_dropped, llm_error, conflicts = [], None, []
+    llm_dropped, llm_error, conflicts, llm_cached = [], None, [], False
     if use_llm:
-        verified, llm_dropped, llm_error = find_with_llm(docs, client)
+        verified, llm_dropped, llm_error, llm_cached = find_with_llm(docs, client)
         for field, llm_item in verified.items():
             rule_item = found.get(field)
             if rule_item is None:
@@ -434,18 +457,24 @@ def extract_borrower(paths, name, use_llm=None, client=None):
     field_evidence = {f: found.get(f, missing_item()) for f in FIELD_NAMES}
     missing = [f for f in FIELD_NAMES if field_evidence[f]["method"] == "missing"]
 
-    borrower = Borrower(name=name, **{f: field_evidence[f]["value"] for f in FIELD_NAMES})
     evidence = {
         "borrower": name,
         "documents": documents,
         "fields": field_evidence,
         "missing_fields": missing,
         "llm_used": bool(use_llm),
+        "llm_cached": llm_cached,
         "llm_dropped": llm_dropped,
         "conflicts": conflicts,
         "llm_error": llm_error,
     }
-    return borrower, evidence
+    return borrower_from_evidence(evidence), evidence
+
+
+def borrower_from_evidence(evidence):
+    """Build the Borrower record from an evidence dict (one value per field)."""
+    values = {f: evidence["fields"][f]["value"] for f in FIELD_NAMES}
+    return Borrower(name=evidence["borrower"], **values)
 
 
 def save_evidence(evidence, path="evidence.json"):
