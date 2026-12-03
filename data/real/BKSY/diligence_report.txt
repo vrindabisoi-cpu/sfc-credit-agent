@@ -1,0 +1,17 @@
+SYNTHETIC DILIGENCE REPORT - BKSY
+Synthetic term sheet for testing; not a real transaction.
+All figures below are invented assumptions for testing the pipeline.
+
+1. TECHNICAL REVIEW
+The satellites have not yet launched. The shortlisted rideshare operator is an emerging launch provider.
+The company has not yet signed a launch services agreement for these satellites (assumed).
+Existing fleet availability was 96.0% over the trailing twelve months (assumed).
+The satellites are designed for a remaining useful life of 5 years after launch (assumed).
+Launch insurance covers 50% of the satellite value (assumed).
+Approximately 35% of revenue is dependent on government contract milestones (assumed).
+
+2. VALUATION
+The appraisal value of the two satellites, as built and before launch, is $22.0 million (assumed).
+
+3. LEGAL REVIEW
+Remote sensing license status: granted.

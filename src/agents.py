@@ -12,7 +12,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 
-from src import extract, memo, pricing, scoring, stress
+from src import extract, memo, pricing, scoring, sec, stress
 from src.edits import apply_edits, changed_values
 from src.extract import extract_borrower, borrower_from_evidence, FIELD_NAMES
 from src.memo import build_credit_file, write_memo, missing_sections, money, DISCLAIMER, SECTIONS
@@ -45,7 +45,8 @@ def config_version(weights=None, base_rate=None):
     """Fingerprint of every setting that can change the result.
 
     Covers the scoring, stress and pricing CONFIG dicts and the weights, plus the base
-    rate and the extraction and memo settings (which include the LLM prompt versions).
+    rate, the extraction and memo settings (which include the LLM prompt versions) and
+    the SEC XBRL tag mapping.
     """
     return short_hash({
         "scoring": scoring.CONFIG,
@@ -53,6 +54,7 @@ def config_version(weights=None, base_rate=None):
         "pricing": pricing.CONFIG,
         "extract": extract.CONFIG,
         "memo": memo.CONFIG,
+        "sec_tags": sec.TAG_MAPPING,
         "weights": resolve_weights(weights),
         "base_rate_pct": resolve_base_rate(base_rate),
     })
@@ -101,13 +103,22 @@ class CollectorAgent:
     """Reads the documents, hashes them and extracts every field with its source quote."""
     name = "Collector"
 
-    def __init__(self, use_llm=None, client=None):
+    def __init__(self, use_llm=None, client=None, ticker=None):
         self.use_llm = use_llm
         self.client = client
+        self.ticker = ticker   # a real public company: also pull its 10-K figures from SEC XBRL
 
     def run(self, paths, borrower_name, log):
         # extract_borrower reads each file, records its SHA-256 hash and runs the rules (+ LLM).
         _, evidence = extract_borrower(paths, borrower_name, use_llm=self.use_llm, client=self.client)
+        if self.ticker:
+            # SEC values win for company-level fields; the SEC response's SHA-256 joins the
+            # document hashes, so the run_id changes if the SEC data changes.
+            sec_ev = sec.sec_evidence(self.ticker)
+            evidence = sec.merge_evidence(evidence, sec_ev)
+            filing = sec_ev["filing"]
+            log.add(self.name, "fetch SEC data", "{} fields from {} 10-K FY{} (accession {}, filed {})".format(
+                len(sec_ev["fields"]), self.ticker, filing["fiscal_year"], filing["accession"], filing["filed"]))
         docs = evidence["documents"]
         log.document_hashes = [d["sha256"] for d in docs]
         log.add(self.name, "read documents", "{} documents read and hashed ({:,} characters)".format(
@@ -197,15 +208,17 @@ class UnderwriterAgent:
 # ---------------------------------------------------------------------
 
 def run_pipeline(paths, name, weights=None, base_rate=None, use_llm=None, writer=None,
-                 client=None, manual_edits=None):
+                 client=None, manual_edits=None, ticker=None):
     """Run Collector -> Analyst -> Underwriter and return everything as one dict.
 
     manual_edits: optional {field: text} typed by a person (e.g. in the app). They are
     applied after collection, marked "manual", logged, and included in the run_id.
+    ticker: optional; for a real public company, its 10-K figures are fetched from SEC
+    XBRL and win over the documents for company-level fields (see src/sec.py).
     """
     log = RunLog(config_version(weights, base_rate))
 
-    evidence = CollectorAgent(use_llm, client).run(paths, name, log)
+    evidence = CollectorAgent(use_llm, client, ticker).run(paths, name, log)
 
     if manual_edits:
         changes = changed_values(evidence, manual_edits)

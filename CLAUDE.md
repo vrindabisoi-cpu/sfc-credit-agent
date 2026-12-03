@@ -50,14 +50,16 @@ sfc-credit-agent/
 ├── .venv/             # virtual environment (not committed)
 ├── src/               # pipeline code (extract → score → stress → price → memo)
 ├── tests/             # pytest tests
-└── data/samples/      # one folder of fictional documents per sample borrower
+├── data/samples/      # one folder of fictional documents per sample borrower
+└── data/real/<TICKER>/ # SYNTHETIC loan documents for real public companies
 ```
 
 ## Commands
 ```bash
 source .venv/bin/activate         # activate the environment
 pip install -r requirements.txt   # install dependencies
-pytest                            # run tests
+pytest                            # run tests (no network: SEC data comes from tests/fixtures/sec/)
+SEC_CONTACT_EMAIL=<your email> python -m src.real   # real companies: fetch SEC data once, print results
 streamlit run app.py              # run the demo UI (once app.py exists)
 ```
 
@@ -73,7 +75,21 @@ streamlit run app.py              # run the demo UI (once app.py exists)
   `claude-opus-5-5` rejects `temperature`, so the cache is what makes runs repeatable.
   Bump `prompt_version` in `src/extract.py` / `src/memo.py` whenever a prompt changes.
 
+## Real companies (SEC XBRL)
+- Donald: **point to public filings where they live, don't store copies.** `src/sec.py` reads the
+  SEC's free XBRL `companyfacts` API; each value records its tag, accession, filing date and a
+  link to the filing folder on sec.gov. Responses are cached in `.cache/sec/` (git-ignored)
+  with their SHA-256, which joins the run's document hashes (so it is in the `run_id`).
+- The SEC requires a contact email in the User-Agent. It comes from the `SEC_CONTACT_EMAIL`
+  environment variable only. **Never write an email address into any committed file.**
+- Only company-level fields come from the SEC; they win over the documents and disagreements
+  are recorded in `conflicts`. Loan terms come from the synthetic documents in `data/real/`,
+  each marked "Synthetic term sheet for testing; not a real transaction."
+- Tests never touch the network (`tests/conftest.py` blocks downloads); fixture JSON in
+  `tests/fixtures/sec/` is hand-made, not copies of real filings.
+
 ## Status
-- Steps 1–9 done: metrics, scoring, stress, pricing, extraction with source quotes, memo,
-  Streamlit app (`app.py`), explicit agents with audit trail, launch agreement + collateral location.
+- Steps 1–10 done: metrics, scoring, stress, pricing, extraction with source quotes, memo,
+  Streamlit app (`app.py`), explicit agents with audit trail, launch agreement + collateral location,
+  real companies from SEC XBRL (RKLB, IRDM, ASTS, BKSY, FLY) with synthetic loan terms.
 - The LLM paths are tested only with fake clients; no real API call has been made yet.

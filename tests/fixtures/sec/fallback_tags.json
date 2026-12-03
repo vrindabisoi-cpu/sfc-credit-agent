@@ -1,0 +1,21 @@
+{
+  "_comment": "Hand-made test fixture: only fallback tags, positive operating cash flow, no interest, 12-month debt proxy, no backlog or concentration. Not real company data.",
+  "cik": 7654321,
+  "entityName": "Fallback Orbital Inc",
+  "facts": {
+    "us-gaap": {
+      "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents": {"units": {"USD": [
+        {"end": "2025-06-30", "val": 48000000, "accn": "0007654321-25-000010", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-09-01"}
+      ]}},
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {"units": {"USD": [
+        {"start": "2024-07-01", "end": "2025-06-30", "val": 33300000, "accn": "0007654321-25-000010", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-09-01"}
+      ]}},
+      "NetCashProvidedByUsedInOperatingActivities": {"units": {"USD": [
+        {"start": "2024-07-01", "end": "2025-06-30", "val": 12500000, "accn": "0007654321-25-000010", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-09-01"}
+      ]}},
+      "LongTermDebtCurrent": {"units": {"USD": [
+        {"end": "2025-06-30", "val": 7000000, "accn": "0007654321-25-000010", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-09-01"}
+      ]}}
+    }
+  }
+}

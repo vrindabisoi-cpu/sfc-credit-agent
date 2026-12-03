@@ -1,0 +1,16 @@
+SYNTHETIC DILIGENCE REPORT - FLY
+Synthetic term sheet for testing; not a real transaction.
+All figures below are invented assumptions for testing the pipeline.
+
+1. TECHNICAL REVIEW
+The spacecraft will fly on the maiden flight of a new configuration (assumed).
+Launch provider: Firefly Alpha (in-house).
+The spacecraft is designed for a remaining useful life of 8 years (assumed).
+Launch insurance covers 40% of the spacecraft value (assumed).
+Approximately 70% of revenue is dependent on contract milestones (assumed).
+
+2. VALUATION
+The appraisal value of the pledged assets is $35.0 million (assumed).
+
+3. LEGAL REVIEW
+Launch license status: pending.

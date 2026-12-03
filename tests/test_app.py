@@ -71,3 +71,31 @@ def test_all_zero_weights_show_friendly_error():
     at.run()
     assert not at.exception
     assert "weight" in at.error[0].value
+
+
+def test_real_company_option_shows_sec_sources(monkeypatch):
+    """Real-company mode with fixture SEC data (no network): XBRL tag, filing date and link shown."""
+    from src import real, sec
+    from tests.test_sec import fake_sec_evidence
+    monkeypatch.setattr(sec, "sec_evidence", fake_sec_evidence)
+    monkeypatch.setattr(real, "company_name", lambda ticker: "Test Satellite Co ({})".format(ticker))
+
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    at.sidebar.radio(key="source").set_value("Real companies (SEC data + synthetic loan terms)").run()
+    at.sidebar.selectbox(key="ticker").select("IRDM").run()
+    at.sidebar.button[0].click().run()
+    assert not at.exception
+    assert not at.error
+    assert at.subheader[0].value == "Test Satellite Co (IRDM)"
+    assert any("synthetic" in m.value and "10-K FY2025" in m.value for m in at.markdown)
+    # The evidence editor is listed with the dataframes; find it by its columns.
+    df = next(d.value for d in at.dataframe if "xbrl_tag" in d.value.columns)
+    cash = df[df["field"] == "cash"].iloc[0]
+    assert cash["xbrl_tag"] == "CashAndCashEquivalentsAtCarryingValue"
+    assert cash["filed"] == "2026-02-19"
+    assert cash["link"] == "https://www.sec.gov/Archives/edgar/data/1234567/000123456726000002/"
+    assert cash["method"] == "sec_xbrl"
+    loan = df[df["field"] == "loan"].iloc[0]
+    assert loan["xbrl_tag"] == "" and loan["method"] == "rules"
+    assert any("Real-company loan terms are synthetic" in c.value for c in at.caption)

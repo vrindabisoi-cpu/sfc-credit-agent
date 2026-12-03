@@ -1,0 +1,19 @@
+SYNTHETIC TERM SHEET - IRDM
+Synthetic term sheet for testing; not a real transaction.
+Company-level figures (cash, revenue, backlog, operating cash flow, debt) come from the
+company's 10-K via SEC XBRL data, not from this document.
+
+ASSUMPTIONS (invented for testing, not from any filing):
+- Facility sized at about 14% of FY2025 revenue reported to the SEC.
+- Secured on satellites already in service, so no launch agreement is needed.
+- Satellites held in an SPV, but the lender has no step-in rights.
+
+Borrower: IRDM Constellation SPV LLC (hypothetical), a subsidiary of Iridium Communications Inc.
+Lender: Space Finance Company
+Facility Amount: US$120.0 million
+Tenor: 7 years
+Security: First-priority lien over a group of in-service satellites.
+Collateral Location: The pledged collateral is in orbit, so recovery relies on control of the borrower SPV.
+Structure: The satellites are held in IRDM Constellation SPV LLC, a bankruptcy-remote special purpose entity.
+Step-In: The proposed terms do not include step-in rights for the lender.
+Debt Service: Annual debt service, including the proposed facility, is projected at $25.0 million.

@@ -20,6 +20,8 @@ from src.memo import file_slug, money, pct, ratio, months
 from src.scoring import CONFIG as SCORING_CONFIG
 from src.stress import Scenario, run_stress_tests
 from src.samples import STRONG, WEAK, MIDDLE
+from src.real import REAL_DIR, TICKERS, company_name
+from src.sec import SecError
 
 SAMPLE_DIR = os.path.join(os.path.dirname(__file__), "data", "samples")
 SAMPLES = {
@@ -27,7 +29,9 @@ SAMPLES = {
     WEAK.name: "nebula_launchworks",
     MIDDLE.name: "groundlink_stations",
 }
-FOOTER = "Prototype for testing the pipeline; not a lending decision. Sample borrowers are fictional."
+FOOTER = ("Prototype for testing the pipeline; not a lending decision. Sample borrowers are fictional. "
+          "Real-company loan terms are synthetic, not real transactions.")
+REAL_OPTION = "Real companies (SEC data + synthetic loan terms)"
 
 
 # ---------------------------------------------------------------------
@@ -44,9 +48,12 @@ def rate(x):
 
 
 @st.cache_data(show_spinner="Agents are reading, analysing and writing...")
-def cached_pipeline(name, files, weights_items, base_rate, writer, edits_items):
+def cached_pipeline(name, files, ticker, weights_items, base_rate, writer, edits_items):
     """Run the three agents on (file name, bytes) pairs. Cached, so the same inputs
-    return the same run (same run_id and log) without redoing the work."""
+    return the same run (same run_id and log) without redoing the work.
+    ticker: for a real company, its 10-K figures are also fetched from SEC XBRL."""
+    if ticker:
+        name = company_name(ticker)
     with tempfile.TemporaryDirectory() as folder:
         paths = []
         for file_name, data in files:
@@ -55,12 +62,12 @@ def cached_pipeline(name, files, weights_items, base_rate, writer, edits_items):
                 f.write(data)
             paths.append(path)
         return run_pipeline(paths, name, weights=dict(weights_items), base_rate=base_rate,
-                            writer=writer, manual_edits=dict(edits_items) or None)
+                            writer=writer, manual_edits=dict(edits_items) or None, ticker=ticker)
 
 
-def sample_files(folder):
+def sample_files(folder, base=SAMPLE_DIR):
     """Read a sample folder as (file name, bytes) pairs."""
-    full = os.path.join(SAMPLE_DIR, folder)
+    full = os.path.join(base, folder)
     return tuple((n, open(os.path.join(full, n), "rb").read()) for n in sorted(os.listdir(full))
                  if not n.startswith("."))
 
@@ -77,12 +84,15 @@ st.write("Reads borrower documents, traces every figure to its source, scores ri
 # ----- Sidebar -----
 with st.sidebar:
     st.header("Borrower")
-    source = st.radio("Documents", ["Sample borrower", "Upload files"], key="source")
+    source = st.radio("Documents", ["Sample borrower", REAL_OPTION, "Upload files"], key="source")
+    sample_name = ticker = uploads = upload_name = None
     if source == "Sample borrower":
         sample_name = st.selectbox("Sample", list(SAMPLES), key="sample")
-        uploads, upload_name = None, None
+    elif source == REAL_OPTION:
+        ticker = st.selectbox("Ticker", TICKERS, key="ticker")
+        st.caption("Company figures: latest 10-K on sec.gov (XBRL). Loan terms: SYNTHETIC documents "
+                   "in data/real/, for testing only.")
     else:
-        sample_name = None
         upload_name = st.text_input("Borrower name", key="upload_name")
         uploads = st.file_uploader("PDF, HTML or TXT files", type=["pdf", "html", "htm", "txt"],
                                    accept_multiple_files=True, key="uploads")
@@ -90,6 +100,9 @@ with st.sidebar:
     if st.button("Run agents", type="primary", width="stretch"):
         if source == "Sample borrower":
             st.session_state["job"] = {"name": sample_name, "files": sample_files(SAMPLES[sample_name])}
+        elif source == REAL_OPTION:
+            st.session_state["job"] = {"name": ticker, "ticker": ticker,
+                                       "files": sample_files(ticker, REAL_DIR)}
         elif not uploads or not upload_name.strip():
             st.warning("Add at least one file and a borrower name.")
         else:
@@ -121,18 +134,28 @@ if sum(weights.values()) == 0:
     st.stop()
 
 try:
-    settings = (job["name"], job["files"], tuple(sorted(weights.items())), round(base_rate, 4), writer)
+    settings = (job["name"], job["files"], job.get("ticker"), tuple(sorted(weights.items())),
+                round(base_rate, 4), writer)
     base_result = cached_pipeline(*settings, ())
     base_evidence = base_result["evidence"]
+    borrower_name = base_evidence["borrower"]
 
-    st.subheader(job["name"])
+    st.subheader(borrower_name)
+    sec_info = base_evidence.get("sec")
+    if sec_info:
+        filing = sec_info["filing"]
+        st.markdown("Company-level figures from the [{} 10-K FY{}]({}) (filed {}, accession {}) via SEC "
+                    "XBRL. Loan terms come from **synthetic** documents: not a real transaction.".format(
+                        sec_info["ticker"], filing["fiscal_year"], filing["url"], filing["filed"],
+                        filing["accession"]))
     run_info = st.empty()   # run_id and config_version, filled in once edits are known
 
     # ----- 1. Documents -----
     st.header("1. Documents")
     st.dataframe(
         pd.DataFrame([{"Document": d["name"], "Characters": "{:,}".format(d["characters"]),
-                       "SHA-256": d["sha256"][:12] + "…"} for d in base_evidence["documents"]]),
+                       "SHA-256": d["sha256"][:12] + "…", "Link": d.get("url", "")}
+                      for d in base_evidence["documents"]]),
         hide_index=True, width="stretch")
     if base_evidence.get("llm_error"):
         st.caption("LLM extraction was skipped ({}); rule-based values shown.".format(base_evidence["llm_error"]))
@@ -149,7 +172,11 @@ try:
              "status": {"missing": "MISSING", "not applicable": "n/a"}.get(item["method"], ""),
              "quote": item["quote"] or "",
              "document": item["document"] or "",
-             "method": item["method"]}
+             "method": item["method"],
+             # Only SEC values have these: the XBRL tag, filing date and a link to the filing.
+             "xbrl_tag": item.get("tag", ""),
+             "filed": item.get("filed", ""),
+             "link": item.get("url", "")}
             for f, item in base_evidence["fields"].items()]
     # A new key per set of documents, so edits don't carry over to the next borrower.
     editor_key = "editor_" + "_".join(d["sha256"][:8] for d in base_evidence["documents"])
@@ -160,7 +187,7 @@ try:
                "and step-in rights.")
     edited_df = st.data_editor(
         pd.DataFrame(rows), key=editor_key, hide_index=True, width="stretch",
-        disabled=["field", "status", "quote", "document", "method"],
+        disabled=["field", "status", "quote", "document", "method", "xbrl_tag", "filed", "link"],
         column_config={
             "field": st.column_config.TextColumn("Field", width="medium"),
             "value": st.column_config.TextColumn("Value (editable)", width="small"),
@@ -168,7 +195,13 @@ try:
             "quote": st.column_config.TextColumn("Source quote", width="large"),
             "document": st.column_config.TextColumn("Document", width="medium"),
             "method": st.column_config.TextColumn("Method", width="small"),
+            "xbrl_tag": st.column_config.TextColumn("XBRL tag", width="medium"),
+            "filed": st.column_config.TextColumn("Filed", width="small"),
+            "link": st.column_config.LinkColumn("Filing", display_text="sec.gov", width="small"),
         })
+    if sec_info:
+        st.caption("Method **sec_xbrl** = value read from the 10-K's XBRL data; **calculated** = worked out "
+                   "from XBRL tags (see the quote). Values in US$ millions.")
 
     edits = changed_values(base_evidence, dict(zip(edited_df["field"], edited_df["value"])))
     result = base_result
@@ -284,7 +317,7 @@ try:
     st.caption("Written by: {}".format("Claude" if result["memo_writer"] == "llm" else "template"))
     with st.container(border=True):
         st.markdown(md(result["memo"]))
-    slug = file_slug(job["name"])
+    slug = file_slug(borrower_name)
     d1, d2, _ = st.columns([1, 1, 3])
     d1.download_button("Download memo (.md)", result["memo"], file_name=slug + "_memo.md",
                        mime="text/markdown")
@@ -301,6 +334,8 @@ try:
         "Agent": e["agent"], "Step": e["step"], "Time (UTC)": e["timestamp"][11:19], "Summary": e["summary"],
     } for e in trail["entries"]]), hide_index=True, width="stretch")
 
+except SecError as error:
+    st.error("Could not load SEC data for {}: {}".format(job.get("ticker"), error))
 except Exception as error:   # never show a raw traceback to the client
     st.error("Sorry, something went wrong while analysing these documents. "
              "Please check the files and try again. (Details: {}: {})".format(type(error).__name__, error))

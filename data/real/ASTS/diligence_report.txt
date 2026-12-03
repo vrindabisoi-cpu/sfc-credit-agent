@@ -1,0 +1,17 @@
+SYNTHETIC DILIGENCE REPORT - ASTS
+Synthetic term sheet for testing; not a real transaction.
+All figures below are invented assumptions for testing the pipeline.
+
+1. TECHNICAL REVIEW
+The satellite has not yet launched, so no on-orbit performance data exists.
+Launch provider: SpaceX Falcon 9.
+The company has signed a launch services agreement for this satellite (assumed).
+The satellite is designed for a remaining useful life of 7 years after launch (assumed).
+Launch and first-year insurance covers 80% of the satellite value (assumed).
+Approximately 60% of revenue is dependent on network deployment milestones (assumed).
+
+2. VALUATION
+The appraisal value of the satellite, as built and before launch, is $40.0 million (assumed).
+
+3. LEGAL REVIEW
+Spectrum license status: pending.

@@ -232,8 +232,10 @@ def source_tag(fields_, field):
     """The [source] to put after a figure taken from a borrower field."""
     item = fields_.get(field, {})
     method = item.get("method")
-    if method in ("rules", "llm"):
+    if method in ("rules", "llm", "sec_xbrl"):
         return " [{}]".format(item["document"])
+    if method == "calculated":   # e.g. CFADS worked out from two SEC XBRL tags
+        return " [{}, calculated]".format(item["document"])
     if method == "manual":
         return " [manual input]"
     if method == "not applicable":

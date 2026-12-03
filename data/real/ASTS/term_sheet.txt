@@ -1,0 +1,20 @@
+SYNTHETIC TERM SHEET - ASTS
+Synthetic term sheet for testing; not a real transaction.
+Company-level figures (cash, revenue, backlog, operating cash flow, debt) come from the
+company's 10-K via SEC XBRL data, not from this document.
+
+ASSUMPTIONS (invented for testing, not from any filing):
+- Facility sized at about 17% of FY2025 revenue (about US$71 million, which the company
+  tags as RevenueFromContractWithCustomerIncludingAssessedTax, a tag this MVP does not map).
+- Finances one satellite before launch; the launch services agreement is signed.
+- Strong structure: satellite held in an SPV, lender step-in rights.
+
+Borrower: ASTS Satellite SPV LLC (hypothetical), a subsidiary of AST SpaceMobile, Inc.
+Lender: Space Finance Company
+Facility Amount: US$12.0 million
+Tenor: 5 years
+Security: First-priority lien over one satellite, before and after launch.
+Collateral Location: After launch the collateral will be in orbit and cannot be repossessed physically.
+Structure: The satellite is held in ASTS Satellite SPV LLC, a bankruptcy-remote special purpose entity.
+Step-In: The lender has step-in rights to appoint a replacement operator following an event of default.
+Debt Service: Annual debt service, including the proposed facility, is projected at $3.0 million.

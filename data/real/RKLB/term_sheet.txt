@@ -1,0 +1,19 @@
+SYNTHETIC TERM SHEET - RKLB
+Synthetic term sheet for testing; not a real transaction.
+Company-level figures (cash, revenue, backlog, operating cash flow, debt) come from the
+company's 10-K via SEC XBRL data, not from this document.
+
+ASSUMPTIONS (invented for testing, not from any filing):
+- Facility sized at about 15% of FY2025 revenue reported to the SEC.
+- Financing for ground-based production and test equipment, so no launch is needed.
+- Strong structure: equipment held in an SPV, lender step-in rights.
+
+Borrower: RKLB Equipment SPV LLC (hypothetical), a subsidiary of Rocket Lab Corp
+Lender: Space Finance Company
+Facility Amount: US$90.0 million
+Tenor: 6 years
+Security: First-priority lien over production and test equipment.
+Collateral Location: All collateral is ground-based production and test equipment in the United States.
+Structure: The equipment is held in RKLB Equipment SPV LLC, a bankruptcy-remote special purpose entity.
+Step-In: The lender has step-in rights to appoint a replacement operator following an event of default.
+Debt Service: Annual debt service, including the proposed facility, is projected at $19.0 million.

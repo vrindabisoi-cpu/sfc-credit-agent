@@ -1,0 +1,17 @@
+SYNTHETIC DILIGENCE REPORT - IRDM
+Synthetic term sheet for testing; not a real transaction.
+All figures below are invented assumptions for testing the pipeline.
+
+1. TECHNICAL REVIEW
+The pledged satellites have been on orbit since 2019.
+Launch provider: SpaceX Falcon 9.
+Network availability was 99.9% over the trailing twelve months (assumed).
+The satellites have a remaining useful life of 12 years (assumed).
+In-orbit insurance covers 60% of the appraised value (assumed).
+Approximately 5% of revenue is dependent on contract milestones (assumed).
+
+2. VALUATION
+The independent appraisal value of the pledged satellites is $300.0 million (assumed).
+
+3. LEGAL REVIEW
+FCC license status: granted.

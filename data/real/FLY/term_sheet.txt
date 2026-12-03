@@ -1,0 +1,19 @@
+SYNTHETIC TERM SHEET - FLY
+Synthetic term sheet for testing; not a real transaction.
+Company-level figures (cash, revenue, backlog, operating cash flow, debt) come from the
+company's 10-K via SEC XBRL data, not from this document.
+
+ASSUMPTIONS (invented for testing, not from any filing):
+- Facility sized at about 18% of FY2025 revenue reported to the SEC.
+- Collateral split between ground equipment and a spacecraft on a first flight.
+- Weak structure: no SPV, no step-in rights; launch contract status not stated.
+
+Borrower: Firefly Aerospace Inc. (hypothetical facility)
+Lender: Space Finance Company
+Facility Amount: US$28.0 million
+Tenor: 4 years
+Security: Lien over ground test equipment and one spacecraft.
+Collateral Location: The collateral is split between ground test equipment and a spacecraft in orbit.
+Structure: There is no special purpose vehicle; the assets are owned directly by the company.
+Step-In: The proposed terms do not include step-in rights for the lender.
+Debt Service: Annual debt service, including the proposed facility, is projected at $9.0 million.

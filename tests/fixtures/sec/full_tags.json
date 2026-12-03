@@ -1,0 +1,47 @@
+{
+  "_comment": "Hand-made test fixture in the shape of SEC companyfacts JSON. Not real company data.",
+  "cik": 1234567,
+  "entityName": "Test Satellite Co",
+  "facts": {
+    "us-gaap": {
+      "CashAndCashEquivalentsAtCarryingValue": {"units": {"USD": [
+        {"end": "2024-12-31", "val": 90000000, "accn": "0001234567-25-000001", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-20"},
+        {"end": "2024-12-31", "val": 90000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"},
+        {"end": "2025-12-31", "val": 125500000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"},
+        {"end": "2026-03-31", "val": 110000000, "accn": "0001234567-26-000003", "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01"}
+      ]}},
+      "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents": {"units": {"USD": [
+        {"end": "2025-12-31", "val": 130000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "Revenues": {"units": {"USD": [
+        {"start": "2024-01-01", "end": "2024-12-31", "val": 60000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"},
+        {"start": "2025-10-01", "end": "2025-12-31", "val": 20000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"},
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 75250000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {"units": {"USD": [
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 70000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "NetCashProvidedByUsedInOperatingActivities": {"units": {"USD": [
+        {"start": "2025-01-01", "end": "2025-12-31", "val": -24000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "InterestPaidNet": {"units": {"USD": [
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 4000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths": {"units": {"USD": [
+        {"end": "2025-12-31", "val": 10000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo": {"units": {"USD": [
+        {"end": "2025-12-31", "val": 15000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "LongTermDebtCurrent": {"units": {"USD": [
+        {"end": "2025-12-31", "val": 9000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "RevenueRemainingPerformanceObligation": {"units": {"USD": [
+        {"end": "2025-12-31", "val": 1200000000, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}},
+      "ConcentrationRiskPercentage1": {"units": {"pure": [
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 0.42, "accn": "0001234567-26-000002", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-19"}
+      ]}}
+    }
+  }
+}
