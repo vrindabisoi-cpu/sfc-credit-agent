@@ -37,7 +37,8 @@ def test_interpolate_rejects_equal_endpoints():
 # ---------- Text and structure sub-scores ----------
 
 def test_launch_and_license_lookup():
-    b = Borrower(name="t", launch_status="emerging", license="pending")
+    b = Borrower(name="t", launch_status="emerging", license="pending",
+                 launch_agreement_signed=True)   # signed: no agreement penalty, pure table lookup
     subs, _ = scoring.sub_scores(b)
     assert subs["launch_status"]["score"] == 55
     assert subs["license"]["score"] == 60
@@ -211,30 +212,36 @@ def test_all_results_are_json_friendly():
         json.dumps(score_borrower(b))
 
 
-# ---------- Launch contract and collateral location ----------
+# ---------- Launch risk (status + agreement penalty) and collateral location ----------
 
-@pytest.mark.parametrize("fields, expected, missing", [
-    ({"launch_status": "operational"}, None, False),                                    # already launched
-    ({"launch_status": "operational", "launch_agreement_signed": False}, None, False),  # still not needed
-    ({"launch_status": "proven", "collateral_location": "ground"}, None, False),       # ground: no launch
-    ({"launch_status": "emerging", "launch_agreement_signed": True}, 0, False),
-    ({"launch_status": "emerging", "launch_agreement_signed": False}, 70, False),
-    ({"launch_status": "emerging"}, 60, True),                                        # unknown: missing
+@pytest.mark.parametrize("fields, expected, agreement_missing", [
+    ({"launch_status": "operational"}, 0, False),                                     # already launched
+    ({"launch_status": "operational", "launch_agreement_signed": False}, 0, False),   # never a penalty
+    ({"launch_status": "proven", "collateral_location": "ground"}, 15, False),       # ground: no penalty
+    ({"launch_status": "proven", "launch_agreement_signed": True}, 15, False),       # signed: no penalty
+    ({"launch_status": "proven", "launch_agreement_signed": False}, 40, False),      # 15 + 25
+    ({"launch_status": "proven"}, 30, True),                                          # 15 + 15 (unknown)
+    ({"launch_status": "emerging", "launch_agreement_signed": False}, 80, False),    # 55 + 25
+    ({"launch_status": "unproven", "launch_agreement_signed": False}, 100, False),   # 90 + 25, capped
+    ({"launch_status": None, "launch_agreement_signed": True}, 60, False),           # unknown status: 60
 ])
-def test_launch_contract_score(fields, expected, missing):
+def test_launch_risk_score(fields, expected, agreement_missing):
     subs, missing_list = scoring.sub_scores(Borrower(name="t", **fields))
-    assert subs["launch_contract"]["score"] == expected
-    assert subs["launch_contract"]["not_applicable"] is (expected is None)
-    assert ("launch_agreement_signed" in missing_list) is missing
+    assert subs["launch_status"]["score"] == expected
+    assert ("launch_agreement_signed" in missing_list) is agreement_missing
 
 
-def test_not_applicable_sub_score_is_left_out_of_the_average():
-    # Groundlink: ground collateral, so the launch contract is not applicable.
-    result = score_borrower(MIDDLE)
-    subs = result["sub_scores"]
-    real = [subs[n]["score"] for n in ("uptime_pct", "insurance_pct", "launch_status")]
-    assert subs["launch_contract"]["score"] is None
-    assert result["categories"]["technical"] == pytest.approx(sum(real) / 3, abs=0.1)
+def test_launch_risk_is_one_item():
+    assert scoring.CONFIG["categories"]["technical"] == ["uptime_pct", "insurance_pct", "launch_status"]
+    assert "launch_contract" not in score_borrower(MIDDLE)["sub_scores"]
+
+
+def test_operational_signed_to_proven_never_lowers_technical():
+    # The case that used to break: a signed agreement made a 0 appear in the average.
+    before = Borrower(name="t", uptime_pct=95, insurance_pct=0, launch_status="operational",
+                      launch_agreement_signed=True)
+    after = replace(before, launch_status="proven")
+    assert score_borrower(after)["categories"]["technical"] >= score_borrower(before)["categories"]["technical"]
 
 
 @pytest.mark.parametrize("fields, expected", [
@@ -252,8 +259,7 @@ def test_collateral_location_score(fields, expected):
     assert subs["collateral_location"]["score"] == expected
 
 
-def test_new_sub_scores_are_in_their_categories():
-    assert "launch_contract" in scoring.CONFIG["categories"]["technical"]
+def test_collateral_location_is_in_collateral_category():
     assert "collateral_location" in scoring.CONFIG["categories"]["collateral"]
 
 

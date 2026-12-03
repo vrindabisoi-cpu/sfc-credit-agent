@@ -41,11 +41,12 @@ CONFIG = {
     # Structure: start at 0, add these points when protection is not in place.
     "structure": {"no_spv": 50, "no_step_in_rights": 50},
 
-    # Launch contract: is a launch services agreement signed?
-    "launch_contract": {"signed": 0, "not_signed": 70},
-    # A launch contract is not needed when the asset is already operational or the collateral
-    # is on the ground. Then the sub-score is "not applicable" and is left out of the
-    # technical average (it is NOT scored 0, which would dilute the real technical risks).
+    # Launch risk is ONE sub-score: the launch_status score above plus a penalty when a launch
+    # is still needed and no launch services agreement is confirmed signed. Capped at 100.
+    # Keeping it as one item means nothing ever switches between "not applicable" and counted.
+    "launch_agreement_penalty": {"not_signed": 25, "unknown": 15},
+    # No launch is needed (so never a penalty) when the asset is already operational or the
+    # collateral is on the ground.
     "launch_not_needed_statuses": ["operational"],
     "launch_not_needed_locations": ["ground"],
 
@@ -63,7 +64,7 @@ CONFIG = {
         "financial":  ["runway_months", "dscr", "maturities_vs_cash"],
         "contracts":  ["backlog_cover", "top_customer_pct", "milestone_dependent_pct"],
         "collateral": ["ltv_pct", "life_buffer", "collateral_location"],
-        "technical":  ["uptime_pct", "insurance_pct", "launch_status", "launch_contract"],
+        "technical":  ["uptime_pct", "insurance_pct", "launch_status"],
         "legal":      ["license", "structure"],
     },
 
@@ -137,17 +138,23 @@ def recovery_protected(b: Borrower):
     return b.spv is True and b.step_in_rights is True
 
 
-def launch_contract_score(b: Borrower):
-    """Return (score, is_missing) for the launch services agreement.
+def launch_agreement_penalty(b: Borrower):
+    """Extra launch risk when a launch is still needed and no agreement is confirmed signed."""
+    if not launch_contract_needed(b) or b.launch_agreement_signed is True:
+        return 0
+    penalty = CONFIG["launch_agreement_penalty"]
+    return penalty["not_signed"] if b.launch_agreement_signed is False else penalty["unknown"]
 
-    score is None when no launch contract is needed (not applicable).
+
+def launch_risk_score(b: Borrower):
+    """Return (score, status_missing): launch status score + agreement penalty, capped at 100.
+
+    An unknown launch status gets the usual missing score (60) as its base.
     """
-    table = CONFIG["launch_contract"]
-    if not launch_contract_needed(b):
-        return None, False
-    if b.launch_agreement_signed is None:
-        return CONFIG["missing_score"], True
-    return (table["signed"] if b.launch_agreement_signed else table["not_signed"]), False
+    table = CONFIG["launch_status"]
+    status_missing = b.launch_status not in table
+    base = CONFIG["missing_score"] if status_missing else table[b.launch_status]
+    return min(100, base + launch_agreement_penalty(b)), status_missing
 
 
 def collateral_location_score(b: Borrower):
@@ -202,11 +209,11 @@ def raw_values(b: Borrower):
     values["milestone_dependent_pct"] = b.milestone_dependent_pct
     values["uptime_pct"] = b.uptime_pct
     values["insurance_pct"] = b.insurance_pct
-    values["launch_status"] = b.launch_status
+    values["launch_status"] = {"status": b.launch_status,
+                               "launch_agreement_signed": b.launch_agreement_signed,
+                               "agreement_penalty": launch_agreement_penalty(b)}
     values["license"] = b.license
     values["structure"] = {"spv": b.spv, "step_in_rights": b.step_in_rights}
-    values["launch_contract"] = {"launch_agreement_signed": b.launch_agreement_signed,
-                                 "needed": launch_contract_needed(b)}
     values["collateral_location"] = b.collateral_location
     return values
 
@@ -227,9 +234,9 @@ def sub_scores(b: Borrower):
             score = interpolate(value, good, bad)
         results[name] = {"value": value, "score": score, "missing": value is None}
 
-    # Text variables: look the value up in its table.
+    # License: look the value up in its table.
     # A value that isn't in the table (e.g. a typo) is treated as missing.
-    for name in ["launch_status", "license"]:
+    for name in ["license"]:
         value = values[name]
         table = CONFIG[name]
         if value in table:
@@ -252,12 +259,13 @@ def sub_scores(b: Borrower):
         "missing": b.spv is None or b.step_in_rights is None,
     }
 
-    # Launch contract and collateral location: their own rules (see the functions above).
-    score, is_missing = launch_contract_score(b)
-    if is_missing:
+    # Launch risk and collateral location: their own rules (see the functions above).
+    score, status_missing = launch_risk_score(b)
+    if status_missing:
+        missing.append("launch_status")
+    if launch_contract_needed(b) and b.launch_agreement_signed is None:
         missing.append("launch_agreement_signed")
-    results["launch_contract"] = {"value": values["launch_contract"], "score": score, "missing": is_missing,
-                                  "not_applicable": score is None}
+    results["launch_status"] = {"value": values["launch_status"], "score": score, "missing": status_missing}
 
     score, is_missing = collateral_location_score(b)
     if is_missing:
@@ -271,11 +279,11 @@ def sub_scores(b: Borrower):
 # ---------- Step 2: categories and total ----------
 
 def category_scores(subs):
-    """Average the sub-scores in each category, leaving out any that are not applicable."""
+    """Average the sub-scores in each category."""
     result = {}
     for category, names in CONFIG["categories"].items():
-        scores = [subs[name]["score"] for name in names if not subs[name].get("not_applicable")]
-        result[category] = sum(scores) / len(scores) if scores else 0.0
+        scores = [subs[name]["score"] for name in names]
+        result[category] = sum(scores) / len(scores)
     return result
 
 
@@ -421,10 +429,7 @@ def score_borrower(b: Borrower, weights=None):
         "categories": {c: round(s, 1) for c, s in categories.items()},
         "weights": all_weights,
         "sub_scores": {
-            name: {"value": json_safe(s["value"]),
-                   "score": None if s["score"] is None else round(s["score"], 1),
-                   "missing": s["missing"],
-                   "not_applicable": s.get("not_applicable", False)}
+            name: {"value": json_safe(s["value"]), "score": round(s["score"], 1), "missing": s["missing"]}
             for name, s in subs.items()
         },
         "flags": red_flags(b, values, missing),

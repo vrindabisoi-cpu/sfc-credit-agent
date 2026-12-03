@@ -31,7 +31,7 @@ def test_start_page_has_no_errors():
 
 @pytest.mark.parametrize("sample, total, decision", [
     (STRONG, "5.3", "Approve"),
-    (WEAK, "81.8", "Refer / decline"),
+    (WEAK, "82.7", "Refer / decline"),
     (MIDDLE, "32.6", "Approve with conditions"),
 ])
 def test_each_sample_runs_without_errors(sample, total, decision):
