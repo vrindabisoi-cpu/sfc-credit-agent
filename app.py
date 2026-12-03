@@ -16,7 +16,7 @@ import streamlit as st
 from src.agents import run_pipeline
 from src.edits import changed_values, value_to_text
 from src.extract import borrower_from_evidence
-from src.memo import file_slug, money, pct, ratio, months
+from src.memo import file_slug, label, money, pct, ratio, months
 from src.scoring import CONFIG as SCORING_CONFIG
 from src.stress import Scenario, run_stress_tests
 from src.samples import STRONG, WEAK, MIDDLE
@@ -217,9 +217,9 @@ try:
     if result["audit_trail"]["manual_edits"]:
         st.info("Manual overrides: " + ", ".join(sorted(result["audit_trail"]["manual_edits"])))
     if evidence.get("not_applicable_fields"):
-        st.caption("Not applicable for this borrower: " + ", ".join(evidence["not_applicable_fields"]))
+        st.caption("Not applicable for this borrower: " + ", ".join(label(f) for f in evidence["not_applicable_fields"]))
     if evidence["missing_fields"]:
-        st.warning("Missing from the documents: " + ", ".join(evidence["missing_fields"])
+        st.warning("Missing data: " + ", ".join(label(f) for f in evidence["missing_fields"])
                    + ". Each is scored as medium-high risk until supplied.")
 
     run_info.caption("Run ID `{}` · Config version `{}` · same documents and settings always give "

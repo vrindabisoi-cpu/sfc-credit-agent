@@ -20,7 +20,7 @@ Category scores [calculated]: financial 48.6, contracts 33.1, collateral 15.2, t
 
 - Revenue: $70.0M [10k_excerpt.txt].
 - Backlog: $90.0M [10k_excerpt.txt], covering the loan 2.25x [calculated].
-- Largest customer: 40.0% of revenue [10k_excerpt.txt].
+- Largest customer's share of revenue: 40.0% [10k_excerpt.txt].
 - Revenue dependent on milestones: 15.0% [10k_excerpt.txt].
 
 ## 4. Collateral and recovery
@@ -29,7 +29,7 @@ Category scores [calculated]: financial 48.6, contracts 33.1, collateral 15.2, t
 - Useful life 20 years [diligence_report.txt] against a tenor of 6 years [term_sheet.txt], leaving a buffer of 14 years [calculated].
 - Asset held in an SPV: yes [term_sheet.txt]. Lender step-in rights: no [term_sheet.txt].
 - Collateral location: ground [term_sheet.txt].
-- Why this matters: with an SPV and step-in rights, the lender can take over the asset company and keep the satellite earning instead of selling it at a distressed price. For collateral in orbit this is the only practical way to recover it.
+- Why this matters: ground collateral can be repossessed and sold directly; an SPV and step-in rights also let the lender take over the asset company and keep it earning instead of selling at a distressed price.
 
 ## 5. Space-specific risks
 
@@ -42,9 +42,9 @@ Category scores [calculated]: financial 48.6, contracts 33.1, collateral 15.2, t
 
 ## 6. Stress results
 
-- Base: score 32.6, Approve with conditions, DSCR 1.45x, runway 99+ months [calculated].
+- Base: score 32.6, Approve with conditions (override: Debt due in 24 months exceeds cash), DSCR 1.45x, runway 99+ months [calculated].
 - Downside: score 40.6, Approve with conditions, DSCR 0.62x, runway 47.7 months [calculated].
-- Severe: score 51.3, Refer / decline, DSCR -0.73x, runway 10.4 months [calculated].
+- Severe: score 51.3, Refer / decline (override: Negative DSCR (cash flow below zero) and runway under 24 months), DSCR -0.73x, runway 10.4 months [calculated].
 
 ## 7. Pricing and conditions
 

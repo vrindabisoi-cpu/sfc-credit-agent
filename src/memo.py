@@ -14,7 +14,7 @@ import json
 import os
 import re
 
-from src.borrower import Borrower
+from src.borrower import Borrower, FIELD_LABELS, label
 from src import llm_cache
 from src import metrics
 from src.extract import FIELD_NAMES, mark_not_applicable
@@ -161,8 +161,10 @@ def generate_conditions(b: Borrower, m, pricing, fields_):
     conditions = candidates[:CONFIG["max_conditions"]]
 
     # A clean borrower still gets standard conditions, so there are always at least two.
+    insurance = ("property" if b.collateral_location == "ground" else "in-orbit")
     standard = [
-        {"reason": "standard", "text": "Maintain in-orbit and third-party liability insurance for the life of the loan."},
+        {"reason": "standard",
+         "text": "Maintain {} and third-party liability insurance for the life of the loan.".format(insurance)},
         {"reason": "standard", "text": "Quarterly financial and asset-performance reporting to the lender."},
     ]
     for item in standard:
@@ -205,6 +207,7 @@ def build_credit_file(b: Borrower, evidence=None, weights=None, base_rate_pct=No
         "conditions": generate_conditions(b, m, pricing, fields_),
         "missing": missing,
         "conflicts": evidence.get("conflicts", []),
+        "sec": evidence.get("sec"),   # filing details for real companies, else None
         "disclaimer": DISCLAIMER,
     }
 
@@ -217,7 +220,11 @@ NA = "not available"
 
 
 def money(x):
-    return NA if x is None else "${:,.1f}M".format(x)
+    if x is None:
+        return NA
+    if x < 0:
+        return "-${:,.1f}M".format(-x)   # "-$141.0M", not "$-141.0M"
+    return "${:,.1f}M".format(x)
 
 
 def pct(x):
@@ -287,6 +294,13 @@ def write_template_memo(cf):
         lines.append("Documents reviewed: " + ", ".join("[{}]".format(d["name"]) for d in cf["documents"]))
     else:
         lines.append("Documents reviewed: none (figures entered manually) [manual input]")
+    if cf.get("sec"):
+        filing = cf["sec"]["filing"]
+        lines.append("")
+        lines.append("Company-level figures are from the [{} 10-K FY{}] (filed {}, accession {}): {}. "
+                     "Loan terms are from synthetic documents, not a real transaction.".format(
+                         cf["sec"]["ticker"], filing["fiscal_year"], filing["filed"], filing["accession"],
+                         filing["url"]))
     lines.append("")
 
     # 1. Recommendation
@@ -313,8 +327,11 @@ def write_template_memo(cf):
     lines.append("- DSCR: {}{}, from cash flow available for debt service of {}{} against annual debt "
                  "service of {}{}.".format(ratio(m["dscr"]), calc, money(f["cfads"]), src("cfads"),
                                            money(f["debt_service"]), src("debt_service")))
-    lines.append("- Debt due within 24 months: {}{}, which is {} cash on hand{}.".format(
-        money(f["debt_maturing_24m"]), src("debt_maturing_24m"), ratio(m["maturities_vs_cash"]), calc))
+    debt_label = "Debt due within 24 months"
+    if "12-month proxy" in (cf["fields"]["debt_maturing_24m"].get("note") or ""):
+        debt_label = "Debt due within 12 months (used as a proxy; the 10-K does not report 24-month maturities)"
+    lines.append("- {}: {}{}, which is {} cash on hand{}.".format(
+        debt_label, money(f["debt_maturing_24m"]), src("debt_maturing_24m"), ratio(m["maturities_vs_cash"]), calc))
     lines.append("")
 
     # 3. Contracts and customers
@@ -322,7 +339,7 @@ def write_template_memo(cf):
     lines.append("- Revenue: {}{}.".format(money(f["revenue"]), src("revenue")))
     lines.append("- Backlog: {}{}, covering the loan {}{}.".format(
         money(f["backlog"]), src("backlog"), ratio(m["backlog_cover"]), calc))
-    lines.append("- Largest customer: {} of revenue{}.".format(pct(f["top_customer_pct"]), src("top_customer_pct")))
+    lines.append("- Largest customer's share of revenue: {}{}.".format(pct(f["top_customer_pct"]), src("top_customer_pct")))
     lines.append("- Revenue dependent on milestones: {}{}.".format(
         pct(f["milestone_dependent_pct"]), src("milestone_dependent_pct")))
     lines.append("")
@@ -337,9 +354,14 @@ def write_template_memo(cf):
     lines.append("- Asset held in an SPV: {}{}. Lender step-in rights: {}{}.".format(
         yes_no(f["spv"]), src("spv"), yes_no(f["step_in_rights"]), src("step_in_rights")))
     lines.append("- Collateral location: {}{}.".format(f["collateral_location"] or NA, src("collateral_location")))
-    lines.append("- Why this matters: with an SPV and step-in rights, the lender can take over the "
-                 "asset company and keep the satellite earning instead of selling it at a distressed price. "
-                 "For collateral in orbit this is the only practical way to recover it.")
+    if f["collateral_location"] == "ground":
+        lines.append("- Why this matters: ground collateral can be repossessed and sold directly; an SPV and "
+                     "step-in rights also let the lender take over the asset company and keep it earning "
+                     "instead of selling at a distressed price.")
+    else:
+        lines.append("- Why this matters: with an SPV and step-in rights, the lender can take over the "
+                     "asset company and keep the satellite earning instead of selling it at a distressed price. "
+                     "For collateral in orbit this is the only practical way to recover it.")
     lines.append("")
 
     # 5. Space-specific risks
@@ -358,8 +380,11 @@ def write_template_memo(cf):
     # 6. Stress results
     lines += ["## " + SECTIONS[5], ""]
     for r in cf["stress"]:
+        # Say why when an override rule, not the score, set the decision.
+        reason = "; ".join(o.split(":")[0] for o in r.get("overrides", []))
+        decision = "{} (override: {})".format(r["decision"], reason) if reason else r["decision"]
         lines.append("- {}: score {}, {}, DSCR {}, runway {}{}.".format(
-            r["scenario"], r["total"], r["decision"], ratio(r["dscr"]), months(r["runway_months"]), calc))
+            r["scenario"], r["total"], decision, ratio(r["dscr"]), months(r["runway_months"]), calc))
     lines.append("")
 
     # 7. Pricing and conditions
@@ -381,7 +406,7 @@ def write_template_memo(cf):
     lines += ["## " + SECTIONS[7], ""]
     if cf["missing"]:
         for item in cf["missing"]:
-            lines.append("- {}: request the {}.".format(item["field"], item["suggested_source"]))
+            lines.append("- {}: request the {}.".format(label(item["field"]), item["suggested_source"]))
     else:
         lines.append("No credit variables are missing.")
     lines += ["", "---", "", DISCLAIMER, ""]

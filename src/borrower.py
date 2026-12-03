@@ -49,3 +49,34 @@ class Borrower:
     def to_dict(self):
         """Return the borrower as a plain dict, ready for json.dumps (or MongoDB later)."""
         return asdict(self)
+
+
+# Plain-English names for the memo and app (the field IDs stay as they are in the data).
+FIELD_LABELS = {
+    "cash": "Cash on hand",
+    "annual_burn": "Annual cash burn",
+    "cfads": "Cash flow available for debt service",
+    "debt_service": "Annual debt service",
+    "debt_maturing_24m": "Debt due within 24 months",
+    "revenue": "Revenue",
+    "backlog": "Backlog",
+    "top_customer_pct": "Largest customer's share of revenue",
+    "milestone_dependent_pct": "Revenue dependent on milestones",
+    "loan": "Loan amount",
+    "collateral_value": "Collateral value",
+    "useful_life_years": "Useful life",
+    "tenor_years": "Tenor",
+    "collateral_location": "Collateral location",
+    "uptime_pct": "Uptime",
+    "insurance_pct": "Insurance coverage",
+    "launch_status": "Launch status",
+    "launch_provider": "Launch provider",
+    "launch_agreement_signed": "Launch services agreement",
+    "license": "License",
+    "spv": "SPV",
+    "step_in_rights": "Lender step-in rights",
+}
+
+
+def label(field):
+    return FIELD_LABELS.get(field, field)

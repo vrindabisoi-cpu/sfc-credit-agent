@@ -26,6 +26,11 @@ from src.stress import run_stress_tests
 # Versions and IDs
 # ---------------------------------------------------------------------
 
+def count(n, word):
+    """'1 override', '2 overrides' (adds an s for anything but 1)."""
+    return "{} {}{}".format(n, word, "" if n == 1 else "s")
+
+
 def short_hash(obj, length=12):
     """A short, stable fingerprint of any JSON-friendly value."""
     text = json.dumps(obj, sort_keys=True)
@@ -111,18 +116,19 @@ class CollectorAgent:
     def run(self, paths, borrower_name, log):
         # extract_borrower reads each file, records its SHA-256 hash and runs the rules (+ LLM).
         _, evidence = extract_borrower(paths, borrower_name, use_llm=self.use_llm, client=self.client)
+        docs = evidence["documents"]
+        log.document_hashes = [d["sha256"] for d in docs]
+        log.add(self.name, "read documents", "{} documents read and hashed ({:,} characters)".format(
+            len(docs), sum(d["characters"] for d in docs)))
         if self.ticker:
             # SEC values win for company-level fields; the SEC response's SHA-256 joins the
             # document hashes, so the run_id changes if the SEC data changes.
             sec_ev = sec.sec_evidence(self.ticker)
             evidence = sec.merge_evidence(evidence, sec_ev)
             filing = sec_ev["filing"]
+            log.document_hashes.append(sec_ev["response"]["sha256"])
             log.add(self.name, "fetch SEC data", "{} fields from {} 10-K FY{} (accession {}, filed {})".format(
                 len(sec_ev["fields"]), self.ticker, filing["fiscal_year"], filing["accession"], filing["filed"]))
-        docs = evidence["documents"]
-        log.document_hashes = [d["sha256"] for d in docs]
-        log.add(self.name, "read documents", "{} documents read and hashed ({:,} characters)".format(
-            len(docs), sum(d["characters"] for d in docs)))
 
         if not evidence["llm_used"]:
             llm = "off"
@@ -135,8 +141,8 @@ class CollectorAgent:
         not_applicable = len(evidence["not_applicable_fields"])
         needed = len(FIELD_NAMES) - not_applicable
         found = needed - len(evidence["missing_fields"])
-        log.add(self.name, "extract fields", "{}/{} fields found ({} not applicable), {} conflicts, LLM {}".format(
-            found, needed, not_applicable, len(evidence["conflicts"]), llm))
+        log.add(self.name, "extract fields", "{}/{} fields found ({} not applicable), {}, LLM {}".format(
+            found, needed, not_applicable, count(len(evidence["conflicts"]), "conflict"), llm))
         return evidence
 
 
@@ -152,8 +158,9 @@ class AnalystAgent:
         b = borrower_from_evidence(evidence)
 
         score = score_borrower(b, self.weights)
-        log.add(self.name, "score risk", "score {}, grade {}, {}; {} overrides, {} flags".format(
-            score["total"], score["grade"], score["decision"], len(score["overrides"]), len(score["flags"])))
+        log.add(self.name, "score risk", "score {}, grade {}, {}; {}, {}".format(
+            score["total"], score["grade"], score["decision"], count(len(score["overrides"]), "override"),
+            count(len(score["flags"]), "flag")))
 
         stress_results = run_stress_tests(b, weights=self.weights)
         log.add(self.name, "stress test", ", ".join(
@@ -187,8 +194,8 @@ class UnderwriterAgent:
     def run(self, evidence, analysis, log):
         b = borrower_from_evidence(evidence)
         credit_file = build_credit_file(b, evidence, analysis=analysis)
-        log.add(self.name, "build credit file", "{} conditions, {} missing fields".format(
-            len(credit_file["conditions"]), len(credit_file["missing"])))
+        log.add(self.name, "build credit file", "{}, {}".format(
+            count(len(credit_file["conditions"]), "condition"), count(len(credit_file["missing"]), "missing field")))
 
         memo_text, used = write_memo(credit_file, writer=self.writer, client=self.client)
         log.add(self.name, "write memo", "{} writer, {}/{} sections, {} words".format(

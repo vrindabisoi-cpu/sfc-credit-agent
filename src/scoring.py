@@ -12,7 +12,7 @@ Every threshold and weight lives in CONFIG so the team can tweak them in one pla
 
 import math
 
-from src.borrower import Borrower
+from src.borrower import Borrower, label
 from src import metrics
 
 CONFIG = {
@@ -409,7 +409,7 @@ def red_flags(b: Borrower, values, missing):
     if b.collateral_location == "on-orbit" and not recovery_protected(b):
         flags.append("Collateral is in orbit without SPV and step-in rights: hard to recover")
     if missing:
-        flags.append("Missing data: " + ", ".join(missing))
+        flags.append("Missing data: " + ", ".join(label(f) for f in missing))
     return flags
 
 

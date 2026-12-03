@@ -92,4 +92,5 @@ streamlit run app.py              # run the demo UI (once app.py exists)
 - Steps 1–10 done: metrics, scoring, stress, pricing, extraction with source quotes, memo,
   Streamlit app (`app.py`), explicit agents with audit trail, launch agreement + collateral location,
   real companies from SEC XBRL (RKLB, IRDM, ASTS, BKSY, FLY) with synthetic loan terms.
+- Step 11: final review before the client demo; `README.md` (overview) and `DEMO.md` (demo script).
 - The LLM paths are tested only with fake clients; no real API call has been made yet.

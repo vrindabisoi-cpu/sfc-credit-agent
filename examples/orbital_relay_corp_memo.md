@@ -20,7 +20,7 @@ No override rules changed the decision.
 
 - Revenue: $120.0M [10k_excerpt.txt].
 - Backlog: $300.0M [10k_excerpt.txt], covering the loan 5.17x [calculated].
-- Largest customer: 25.0% of revenue [10k_excerpt.txt].
+- Largest customer's share of revenue: 25.0% [10k_excerpt.txt].
 - Revenue dependent on milestones: 5.0% [10k_excerpt.txt].
 
 ## 4. Collateral and recovery
@@ -43,8 +43,8 @@ No override rules changed the decision.
 ## 6. Stress results
 
 - Base: score 5.3, Approve, DSCR 2.00x, runway 99+ months [calculated].
-- Downside: score 18.3, Approve with conditions, DSCR 0.59x, runway 99+ months [calculated].
-- Severe: score 23.0, Refer / decline, DSCR -2.03x, runway 21.1 months [calculated].
+- Downside: score 18.3, Approve with conditions (override: DSCR below 1), DSCR 0.59x, runway 99+ months [calculated].
+- Severe: score 23.0, Refer / decline (override: Negative DSCR (cash flow below zero) and runway under 24 months), DSCR -2.03x, runway 21.1 months [calculated].
 
 ## 7. Pricing and conditions
 

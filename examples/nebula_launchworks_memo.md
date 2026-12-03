@@ -20,7 +20,7 @@ No override rules changed the decision.
 
 - Revenue: $5.0M [10k_excerpt.txt].
 - Backlog: $10.0M [10k_excerpt.txt], covering the loan 0.20x [calculated].
-- Largest customer: 80.0% of revenue [10k_excerpt.txt].
+- Largest customer's share of revenue: 80.0% [10k_excerpt.txt].
 - Revenue dependent on milestones: 70.0% [10k_excerpt.txt].
 
 ## 4. Collateral and recovery
@@ -60,7 +60,7 @@ Conditions:
 
 ## 8. Missing data
 
-- uptime_pct: request the technical diligence report.
+- Uptime: request the technical diligence report.
 
 ---
 

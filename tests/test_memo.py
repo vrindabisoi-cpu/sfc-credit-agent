@@ -114,7 +114,7 @@ def test_conditions_appear_in_memo():
 def test_missing_data_listed_with_source():
     cf = extracted_file(WEAK)
     assert cf["missing"] == [{"field": "uptime_pct", "suggested_source": "technical diligence report"}]
-    assert "- uptime_pct: request the technical diligence report." in write_template_memo(cf)
+    assert "- Uptime: request the technical diligence report." in write_template_memo(cf)
 
 
 def test_no_missing_data():
@@ -126,7 +126,7 @@ def test_sparse_borrower_does_not_crash():
     text = write_template_memo(cf)
     assert len(cf["missing"]) == 19
     assert "not available" in text
-    assert "- cash: request the 10-K (liquidity section)." in text
+    assert "- Cash on hand: request the 10-K (liquidity section)." in text
     assert "License grant as a condition precedent to drawdown." in text
 
 
@@ -251,8 +251,33 @@ def test_missing_customer_concentration_for_real_company():
     b = Borrower(name="Real Co", cash=50)
     evidence = manual_evidence(b)
     plain = build_credit_file(b, evidence)
-    real = build_credit_file(b, dict(evidence, sec={"ticker": "TEST"}))
-    line = "- top_customer_pct: request the customer revenue breakdown in due diligence " \
+    filing = {"form": "10-K", "fiscal_year": 2025, "accession": "0001234567-26-000002", "filed": "2026-02-19",
+              "url": "https://www.sec.gov/Archives/edgar/data/1234567/000123456726000002/"}
+    real = build_credit_file(b, dict(evidence, sec={"ticker": "TEST", "filing": filing}))
+    real_memo = write_memo(real, writer="template")[0]
+    assert "[TEST 10-K FY2025] (filed 2026-02-19, accession 0001234567-26-000002)" in real_memo
+    assert unsupported_numbers(real_memo, real) == []
+    line = "- Largest customer's share of revenue: request the customer revenue breakdown in due diligence " \
            "(10-Ks disclose major customers in text, not in XBRL)."
     assert line in write_memo(real, writer="template")[0]
     assert line not in write_memo(plain, writer="template")[0]
+
+
+def test_memo_wording_fixes():
+    from src.memo import money
+    assert money(-141.0) == "-$141.0M"
+    ground = Borrower(name="G", collateral_location="ground", cash=10, annual_burn=1, cfads=5, debt_service=2,
+                      loan=10, collateral_value=50)
+    text = write_memo(build_credit_file(ground), writer="template")[0]
+    assert "ground collateral can be repossessed" in text
+    assert "keep the satellite earning" not in text
+    assert "Maintain property and third-party liability insurance" in text
+    assert "not available of revenue" not in text
+
+
+def test_every_field_has_a_plain_english_label():
+    from src.extract import FIELD_NAMES
+    from src.memo import FIELD_LABELS
+    assert set(FIELD_LABELS) == set(FIELD_NAMES)
+    # Labels must not add numbers the memo number check can't trace (24 is a known label number).
+    assert all(n == "24" for v in FIELD_LABELS.values() for n in __import__("re").findall(r"\d+", v))
