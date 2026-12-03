@@ -2,5 +2,8 @@
 streamlit
 # Tests
 pytest
-# Reading borrower documents (PDF filings, term sheets, reports)
-pypdf
+# Reading borrower documents
+pdfplumber      # PDF text
+beautifulsoup4  # HTML text
+# Optional LLM extraction (only used when ANTHROPIC_API_KEY is set)
+anthropic

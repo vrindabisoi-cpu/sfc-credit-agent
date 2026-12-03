@@ -1,0 +1,13 @@
+INDICATIVE TERM SHEET
+SENIOR SECURED SATELLITE FACILITY
+Fictional document created for testing. Not an offer to lend.
+
+Borrower: Nebula Launchworks
+Lender: Space Finance Company
+Facility Amount: US$50.0 million
+Tenor: 5 years
+Security: Lien over the first Earth-observation satellite once launched.
+Structure: There is no special purpose vehicle; the satellite will be owned directly by Nebula Launchworks alongside its other assets.
+Step-In: The proposed terms do not include step-in rights for the lender.
+Debt Service: Annual debt service, including the proposed facility, is projected at $10.0 million.
+Coverage: Cash flow available for debt service for 2025 was $4.0 million.

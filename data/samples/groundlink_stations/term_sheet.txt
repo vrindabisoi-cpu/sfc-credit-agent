@@ -1,0 +1,13 @@
+INDICATIVE TERM SHEET
+SENIOR SECURED GROUND NETWORK FACILITY
+Fictional document created for testing. Not an offer to lend.
+
+Borrower: Groundlink Assets SPV LLC, a wholly owned subsidiary of Groundlink Stations
+Lender: Space Finance Company
+Facility Amount: US$40.0 million
+Tenor: 6 years
+Security: First-priority lien over the 14 ground stations, antennas and site leases.
+Structure: The ground stations are held in Groundlink Assets SPV LLC, a bankruptcy-remote special purpose entity.
+Step-In: The facility does not include step-in rights; the lender relies on its lien alone.
+Debt Service: Annual debt service, including the proposed facility, is projected at $20.0 million.
+Coverage: Cash flow available for debt service for 2025 was $29.0 million.

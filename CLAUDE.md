@@ -50,7 +50,7 @@ sfc-credit-agent/
 ├── .venv/             # virtual environment (not committed)
 ├── src/               # pipeline code (extract → score → stress → price → memo)
 ├── tests/             # pytest tests
-└── data/sample_docs/  # public or synthetic borrower documents
+└── data/samples/      # one folder of fictional documents per sample borrower
 ```
 
 ## Commands

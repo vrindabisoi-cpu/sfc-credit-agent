@@ -1,0 +1,18 @@
+GROUNDLINK STATIONS
+ANNUAL REPORT ON FORM 10-K (EXCERPT) FOR THE FISCAL YEAR ENDED DECEMBER 31, 2025
+Fictional document created for testing the SFC credit agent. All amounts are in US dollars.
+
+ITEM 1. BUSINESS
+Groundlink Stations owns and operates a network of 14 ground stations that download data from customer satellites.
+Most customer satellites supported by the network were launched on Falcon 9.
+
+ITEM 7. MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS
+Total revenues were $70.0 million for 2025, an increase of 9% over the prior year.
+Our largest customer accounted for 40% of total revenues in 2025.
+Approximately 15% of revenue is dependent on milestone payments for new antenna installations.
+Backlog totaled $90.0 million at December 31, 2025.
+
+Liquidity and Capital Resources
+As of December 31, 2025, cash and cash equivalents were $30.0 million.
+Net cash provided by operating activities was $33.0 million in 2025.
+$45.0 million of term loans mature within 24 months, and we intend to refinance them before maturity.

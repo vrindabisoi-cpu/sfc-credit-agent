@@ -1,0 +1,18 @@
+ORBITAL RELAY CORP
+ANNUAL REPORT ON FORM 10-K (EXCERPT) FOR THE FISCAL YEAR ENDED DECEMBER 31, 2025
+Fictional document created for testing the SFC credit agent. All amounts are in US dollars.
+
+ITEM 1. BUSINESS
+Orbital Relay Corp operates a constellation of six data-relay satellites in low Earth orbit.
+The constellation has been on orbit since 2021 and carries data for government and commercial customers under multi-year service agreements.
+
+ITEM 7. MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS
+Total revenues were $120.0 million for the year ended December 31, 2025, an increase of 14% over the prior year.
+Our largest customer accounted for 25% of total revenues in 2025.
+Approximately 5% of revenue is dependent on milestone acceptance under two development contracts.
+Backlog totaled $300.0 million at December 31, 2025, most of which is expected to be recognized over the next five years.
+
+Liquidity and Capital Resources
+As of December 31, 2025, cash and cash equivalents were $80.0 million.
+Net cash provided by operating activities was $41.0 million in 2025.
+$10.0 million of senior notes mature within 24 months of the balance sheet date and will be repaid from operating cash.

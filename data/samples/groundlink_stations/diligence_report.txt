@@ -1,0 +1,15 @@
+INDEPENDENT TECHNICAL AND LEGAL DILIGENCE REPORT
+Subject: Groundlink Stations ground network
+Prepared for Space Finance Company. Fictional document created for testing.
+
+1. TECHNICAL REVIEW
+Network availability was 98.0% in 2025, below the 99% target because of two antenna failures.
+With scheduled refurbishment, the stations have a remaining useful life of 20 years.
+Property insurance covers 80% of replacement value.
+
+2. VALUATION
+The independent appraisal value of the ground network is $55.0 million.
+
+3. LEGAL REVIEW
+Operating license status: granted.
+Site leases run beyond the facility tenor at all 14 locations.

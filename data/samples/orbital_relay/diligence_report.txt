@@ -1,0 +1,16 @@
+INDEPENDENT TECHNICAL AND LEGAL DILIGENCE REPORT
+Subject: Orbital Relay Corp relay constellation
+Prepared for Space Finance Company. Fictional document created for testing.
+
+1. TECHNICAL REVIEW
+Constellation availability was 99.5% over the trailing twelve months.
+All six satellites have been operational since March 2021 with no loss of service.
+Based on fuel and battery margins, the satellites have a remaining useful life of 15 years.
+In-orbit insurance covers 100% of the appraised fleet value.
+
+2. VALUATION
+The independent appraisal value of the constellation is $100.0 million.
+
+3. LEGAL REVIEW
+FCC license status: granted.
+All ITU coordination filings are complete and no disputes are pending before the regulator.

@@ -1,0 +1,19 @@
+NEBULA LAUNCHWORKS
+ANNUAL REPORT ON FORM 10-K (EXCERPT) FOR THE FISCAL YEAR ENDED DECEMBER 31, 2025
+Fictional document created for testing the SFC credit agent. All amounts are in US dollars.
+
+ITEM 1. BUSINESS
+Nebula Launchworks designs small Earth-observation satellites.
+Our first satellite has been built and is awaiting launch on the Aster-1 rocket from Corvid Launch, an emerging launch provider that has not yet flown a commercial mission.
+
+ITEM 7. MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS
+Total revenues were $5.0 million for 2025, mostly from engineering studies.
+Our largest customer accounted for 80% of total revenues in 2025.
+Approximately 70% of revenue is dependent on milestone payments under a single government development contract.
+Backlog totaled $10.0 million at December 31, 2025.
+
+Liquidity and Capital Resources
+As of December 31, 2025, cash and cash equivalents were $20.0 million.
+Net cash used in operating activities was $60.0 million in 2025.
+$15.0 million of convertible notes mature within 24 months unless converted into equity.
+These conditions raise substantial doubt about our ability to continue as a going concern.
