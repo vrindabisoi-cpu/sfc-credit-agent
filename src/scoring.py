@@ -63,6 +63,7 @@ CONFIG = {
     "short_runway_months": 12,   # DSCR < 1 AND runway below this -> "Refer / decline"
     "max_ltv_pct": 100,          # LTV above this can't be "Approve"
     "max_maturities_vs_cash": 1, # debt due in 24m / cash above this can't be "Approve"
+    "decline_dscr_below": 0,     # DSCR below this (negative cash flow) -> "Refer / decline"
 
     # Red-flag thresholds (beyond the override rules above).
     "flag_top_customer_pct": 50,  # one customer at or above this % of revenue
@@ -204,7 +205,15 @@ def decide(total, dscr, runway, ltv, maturities=None):
     high_ltv = ltv is not None and ltv > CONFIG["max_ltv_pct"]
     debt_wall = maturities is not None and maturities > CONFIG["max_maturities_vs_cash"]
 
-    # Hardest rule first: can't cover debt AND cash is running out.
+    negative_dscr = dscr is not None and dscr < CONFIG["decline_dscr_below"]
+
+    # Hardest rules first.
+    # Cash flow is negative even before paying any debt.
+    if negative_dscr and decision != DECLINE:
+        decision = DECLINE
+        overrides.append("Negative DSCR (cash flow below zero): refer / decline")
+
+    # Can't cover debt AND cash is running out.
     if weak_dscr and short_runway and decision != DECLINE:
         decision = DECLINE
         overrides.append("DSCR below 1 and runway under 12 months: refer / decline")

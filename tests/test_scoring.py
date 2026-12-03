@@ -109,6 +109,18 @@ def test_override_low_dscr_and_short_runway_declines():
     assert len(overrides) == 1
 
 
+def test_override_negative_dscr_declines():
+    # Long runway, so only the negative-DSCR rule can cause the decline.
+    decision, overrides = decide(20, dscr=-0.5, runway=99, ltv=50)
+    assert decision == DECLINE
+    assert overrides == ["Negative DSCR (cash flow below zero): refer / decline"]
+
+
+def test_dscr_of_exactly_zero_is_not_negative():
+    decision, _ = decide(20, dscr=0.0, runway=99, ltv=50)
+    assert decision == CONDITIONS   # still blocked from Approve by DSCR < 1
+
+
 def test_override_high_ltv_blocks_approve():
     decision, _ = decide(20, dscr=2.0, runway=99, ltv=101)
     assert decision == CONDITIONS
