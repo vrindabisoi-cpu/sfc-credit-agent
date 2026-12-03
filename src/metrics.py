@@ -18,14 +18,16 @@ def safe_divide(top, bottom):
 
 
 def runway_months(b: Borrower):
-    """How many months the cash lasts at the current burn rate."""
+    """How many months the cash lasts at the current burn rate (at most 99)."""
     if b.cash is None or b.annual_burn is None:
         return None
     if b.annual_burn <= 0:
         # The company is not burning cash, so the cash never runs out.
         return NO_BURN_RUNWAY_MONTHS
     monthly_burn = b.annual_burn / 12
-    return b.cash / monthly_burn
+    # Cap at the same 99 used for "not burning", so a tiny burn never
+    # looks safer than no burn at all.
+    return min(b.cash / monthly_burn, NO_BURN_RUNWAY_MONTHS)
 
 
 def dscr(b: Borrower):

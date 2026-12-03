@@ -73,8 +73,19 @@ def lost_revenue(b: Borrower, s: Scenario):
     return min(total, b.revenue)
 
 
+def is_no_stress(s: Scenario):
+    """True if every assumption in the scenario is zero."""
+    return (s.revenue_drop_pct == 0 and s.extra_costs == 0 and s.payment_delay_months == 0
+            and s.outage_months == 0 and s.collateral_haircut_pct == 0)
+
+
 def apply_scenario(b: Borrower, s: Scenario):
     """Return a NEW stressed Borrower. Fields we can't compute are left unchanged."""
+    # A scenario with nothing going wrong (like Base) skips the stress step,
+    # so its score always equals the unstressed score.
+    if is_no_stress(s):
+        return replace(b)
+
     changes = {}
 
     lost_rev = lost_revenue(b, s)

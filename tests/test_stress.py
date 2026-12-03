@@ -38,6 +38,17 @@ def test_original_not_modified(b):
     assert b == before
 
 
+def test_base_skips_stress_even_when_debt_is_not_covered():
+    # Cash-generative but cfads < debt_service: stressing would create a burn.
+    b = Borrower(name="t", revenue=100, cash=50, annual_burn=0, cfads=10, debt_service=15,
+                 collateral_value=100, loan=60)
+    assert apply_scenario(b, BASE) == b
+    assert by_name(run_stress_tests(b))["Base"]["total"] == score_borrower(b)["total"]
+    # Any real stress, however small, still applies the burn rule.
+    tiny = apply_scenario(b, Scenario("tiny", collateral_haircut_pct=1))
+    assert tiny.annual_burn == pytest.approx(5)
+
+
 def test_apply_returns_a_new_object():
     assert apply_scenario(STRONG, BASE) is not STRONG
 

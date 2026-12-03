@@ -16,6 +16,16 @@ def test_runway_months_basic():
     assert metrics.runway_months(b) == pytest.approx(6)
 
 
+def test_runway_is_capped_at_99_for_a_tiny_burn():
+    b = Borrower(name="t", cash=80, annual_burn=6)   # 160 months uncapped
+    assert metrics.runway_months(b) == 99
+
+
+def test_runway_just_under_cap_is_not_changed():
+    b = Borrower(name="t", cash=98, annual_burn=12)  # 98 months
+    assert metrics.runway_months(b) == pytest.approx(98)
+
+
 def test_runway_is_99_when_not_burning():
     b = Borrower(name="t", cash=30, annual_burn=0)
     assert metrics.runway_months(b) == 99
