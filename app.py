@@ -51,7 +51,7 @@ METHOD_LABELS = {
 # A little CSS for spacing only; everything else comes from the theme.
 CSS = """
 <style>
-.block-container {padding-top: 2.2rem; max-width: 1280px;}
+.block-container {padding-top: 4.5rem; max-width: 1280px;}  /* clears Streamlit's top bar */
 h1 {font-size: 2.1rem !important; padding-bottom: 0.2rem !important;}
 [data-testid="stMetricValue"] {font-size: 1.55rem;}
 .eyebrow {font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280;
